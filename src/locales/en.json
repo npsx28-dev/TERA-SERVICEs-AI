@@ -1,0 +1,19 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "partner": "Partner",
+    "calendar": "Calendar",
+    "locations": "Locations",
+    "myBookings": "My Bookings"
+  },
+  "partner": {
+    "title": "Partner Listing Portal",
+    "subtitle": "Submit your property or service for Phase 1 manual integration.",
+    "submit": "Submit for Verification"
+  },
+  "assistant": {
+    "listening": "Listening... ({{label}})",
+    "processing": "Processing",
+    "ready": "TERA Ready"
+  }
+}

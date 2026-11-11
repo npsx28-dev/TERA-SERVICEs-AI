@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">TERA AI</string>
+    <string name="welcome_message">Welcome to TERA AI</string>
+    <string name="concierge_tagline">Your Premium Concierge & Lifestyle AI</string>
+</resources>

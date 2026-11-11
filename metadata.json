@@ -1,0 +1,12 @@
+{
+  "name": "AI Concierge",
+  "description": "Premium lifestyle concierge personal assistant providing one-stop solutions for high-quality accommodation in Thailand and lifestyle services.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"],
+  "C7": [],
+  "aq": []
+}

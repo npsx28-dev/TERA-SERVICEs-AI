@@ -1,0 +1,40 @@
+// ===============================================================
+// TERA CO-HOST CONCIERGE: FIREBASE SECURITY RULES
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Users Profile
+    match /users/{userId} {
+      allow read, write: if true;
+    }
+
+    // 2. Reservations
+    match /reservations/{reservationId} {
+      allow read, write: if true;
+    }
+
+    // 3. Partner Listings
+    match /partners/{partnerId} {
+      allow read, write: if true;
+    }
+
+    // 4. FCM Notifications
+    match /fcmTokens/{tokenId} {
+      allow read, write: if true;
+    }
+
+    // 5. Crypto Price Alerts
+    match /priceAlerts/{alertId} {
+      allow read, write: if true;
+    }
+
+    // Default Fallback
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+

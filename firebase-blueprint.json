@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "users": {
+      "title": "users",
+      "description": "User accounts with roles, optional Thai ID, and PII verification details",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "address": { "type": "string" },
+        "city": { "type": "string" },
+        "preferredLanguage": { "type": "string" },
+        "emergencyContact": { "type": "string" },
+        "emailNotifications": {
+          "type": "object",
+          "properties": {
+            "bookingUpdates": { "type": "boolean" },
+            "lifestyleOffers": { "type": "boolean" }
+          }
+        },
+        "role": { "type": "string" },
+        "thaiIdVerified": { "type": "boolean" },
+        "thaiIdPending": { "type": "boolean" },
+        "thaiIdInfo": {
+          "type": "object",
+          "properties": {
+            "fullName": { "type": "string" },
+            "idNumber": { "type": "string" },
+            "laserId": { "type": "string" },
+            "submittedAt": { "type": "string" }
+          }
+        }
+      }
+    },
+    "reservations": {
+      "title": "reservations",
+      "description": "Customer bookings and payment records for services/properties",
+      "type": "object",
+      "properties": {
+        "serviceId": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "guestEmail": { "type": "string" },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "cancelled"] },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "priority": { "type": "number" },
+        "uid": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "cryptoChargeId": { "type": "string" },
+        "cryptoCurrency": { "type": "string" },
+        "hangoutLink": { "type": "string" },
+        "commissionSplit": {
+          "type": "object",
+          "properties": {
+            "owner": { "type": "number" },
+            "coHost": { "type": "number" },
+            "agent": { "type": "number" }
+          }
+        },
+        "createdAt": { "type": "string" }
+      }
+    },
+    "partners": {
+      "title": "partners",
+      "description": "Property listings submitted by partners",
+      "type": "object",
+      "properties": {
+        "propertyName": { "type": "string" },
+        "category": { "type": "string" },
+        "ownerSplit": { "type": "number" },
+        "coHostSplit": { "type": "number" },
+        "agentSplit": { "type": "number" },
+        "icalUrl": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "submittedBy": { "type": "string" },
+        "createdAt": { "type": "string" }
+      }
+    },
+    "fcmTokens": {
+      "title": "fcmTokens",
+      "description": "Firebase Cloud Messaging client push registration tokens",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string" },
+        "uid": { "type": "string" }
+      }
+    },
+    "priceAlerts": {
+      "title": "priceAlerts",
+      "description": "Price drop alerts configured by users",
+      "type": "object",
+      "properties": {
+        "serviceId": { "type": "string" },
+        "targetPrice": { "type": "number" },
+        "crypto": { "type": "string" },
+        "uid": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "triggered"] },
+        "createdAt": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "users" }, "description": "User Profiles & PII" },
+    "/reservations/{reservationId}": { "schema": { "$ref": "reservations" }, "description": "Service Booking Logs" },
+    "/partners/{partnerId}": { "schema": { "$ref": "partners" }, "description": "Property Partnerships" },
+    "/fcmTokens/{tokenId}": { "schema": { "$ref": "fcmTokens" }, "description": "Messaging Devices" },
+    "/priceAlerts/{alertId}": { "schema": { "$ref": "priceAlerts" }, "description": "Dynamic Price Monitoring" }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "short_name": "TERA AI",
+  "name": "TERA AI Concierge & Lifestyle Assistant",
+  "description": "TERA AI (เทร่า เอไอ) is a premium lifestyle concierge personal assistant providing one-stop solutions for high-quality accommodation in Thailand and lifestyle services.",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "display": "standalone",
+  "orientation": "portrait"
+}

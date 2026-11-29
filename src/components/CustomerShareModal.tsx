@@ -29,15 +29,15 @@ const CustomerShareModal: React.FC<CustomerShareModalProps> = ({ isOpen, onClose
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 glass-backdrop z-50 flex items-center justify-center p-4">
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="bg-surface border border-border w-full max-w-lg rounded-[32px] overflow-hidden flex flex-col shadow-2xl"
+          className="glass-modal border w-full max-w-lg rounded-[32px] overflow-hidden flex flex-col"
         >
           {/* Header */}
-          <div className="p-6 border-b border-border flex justify-between items-center bg-gradient-to-r from-bg via-surface to-bg">
+          <div className="p-6 border-b border-border/70 flex justify-between items-center bg-white/30 dark:bg-white/5">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-accent/10 border border-accent/20 text-accent flex items-center justify-center shadow-sm">
                 <Share2 size={20} />

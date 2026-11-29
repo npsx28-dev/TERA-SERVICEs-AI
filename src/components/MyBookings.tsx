@@ -43,7 +43,7 @@ const MyBookings: React.FC<MyBookingsProps> = ({ reservations, onCancel, onSelec
     });
 
   return (
-    <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+    <div className="glass-card border rounded-[32px] p-8">
       <div className="flex justify-between items-center mb-6">
         <h3 className="font-bold text-lg flex items-center gap-2"><Calendar size={20} className="text-accent"/> My Bookings</h3>
         <div className="flex gap-2">

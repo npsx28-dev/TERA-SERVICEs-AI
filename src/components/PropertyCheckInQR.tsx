@@ -275,7 +275,7 @@ export const PropertyCheckInQR: React.FC<PropertyCheckInQRProps> = ({
   };
 
   return (
-    <div className={`bg-surface border border-border rounded-[28px] p-6 sm:p-8 shadow-sm text-ink ${className}`}>
+    <div className={`glass-card border rounded-[28px] p-6 sm:p-8 text-ink ${className}`}>
       {/* Header Banner */}
       <div className="flex items-start justify-between gap-4 pb-5 border-b border-border/80">
         <div>

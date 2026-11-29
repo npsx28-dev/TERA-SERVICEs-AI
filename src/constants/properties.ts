@@ -1,3 +1,8 @@
+import villaPhuketImg from '../assets/images/villa_phuket_ocean_1795972785003.jpg';
+import penthouseBkkImg from '../assets/images/penthouse_bangkok_skyline_1795972786364.jpg';
+import villaSamuiImg from '../assets/images/villa_samui_cliff_1795972786488.jpg';
+import suiteChiangMaiImg from '../assets/images/suite_chiangmai_riverside_1795972786864.jpg';
+
 export interface Property {
   id: string;
   name: string;
@@ -6,26 +11,79 @@ export interface Property {
   description: string;
   amenities: string[];
   bedrooms: number;
+  location?: {
+    lat: number;
+    lng: number;
+    address: string;
+    city: string;
+  };
+  rating?: number;
 }
 
 export const PROPERTIES: Property[] = [
   { 
     id: 'prop_01', 
-    name: 'Ocean View Villa', 
+    name: 'Ocean View Villa Phuket', 
     price: '$250', 
-    image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=400&q=80', 
-    description: '3 bed, 2 bath luxury villa with pool', 
+    image: villaPhuketImg, 
+    description: '3 bed, 2 bath luxury sea-facing villa with private infinity pool', 
     amenities: ['pool', 'wifi', 'ocean view'], 
-    bedrooms: 3 
+    bedrooms: 3,
+    location: {
+      lat: 7.9843,
+      lng: 98.2908,
+      address: 'Kamala Beach, Kathu, Phuket 83120',
+      city: 'Phuket'
+    },
+    rating: 4.95
   },
   { 
     id: 'prop_02', 
-    name: 'City Skyline Penthouse', 
+    name: 'City Skyline Penthouse Bangkok', 
     price: '$150', 
-    image: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=400&q=80', 
-    description: 'Modern 2 bed penthouse in downtown', 
-    amenities: ['wifi', 'skyline view'], 
-    bedrooms: 2 
+    image: penthouseBkkImg, 
+    description: 'Modern 2 bed luxury penthouse in downtown Sukhumvit Thonglor', 
+    amenities: ['wifi', 'skyline view', 'gym'], 
+    bedrooms: 2,
+    location: {
+      lat: 13.7314,
+      lng: 100.5812,
+      address: 'Sukhumvit 55, Thonglor, Watthana, Bangkok 10110',
+      city: 'Bangkok'
+    },
+    rating: 4.88
+  },
+  {
+    id: 'prop_03',
+    name: 'Tropical Cliff Villa Koh Samui',
+    price: '$320',
+    image: villaSamuiImg,
+    description: 'Exclusive 4 bed panoramic cliffside retreat overlooking the Gulf of Thailand',
+    amenities: ['pool', 'butler', 'chef', 'spa'],
+    bedrooms: 4,
+    location: {
+      lat: 9.5312,
+      lng: 100.0617,
+      address: 'Chaweng Noi, Bo Phut, Koh Samui, Surat Thani 84320',
+      city: 'Koh Samui'
+    },
+    rating: 4.98
+  },
+  {
+    id: 'prop_04',
+    name: 'Riverside Heritage Suite Chiang Mai',
+    price: '$180',
+    image: suiteChiangMaiImg,
+    description: 'Serene Lanna-style riverside residence with teak accents and private garden',
+    amenities: ['wifi', 'garden view', 'breakfast', 'yoga deck'],
+    bedrooms: 2,
+    location: {
+      lat: 18.7883,
+      lng: 99.0035,
+      address: 'Charoenrat Rd, Wat Ket, Chiang Mai 50000',
+      city: 'Chiang Mai'
+    },
+    rating: 4.92
   }
 ];
 

@@ -39,7 +39,7 @@ const NotificationPreferencesPanel: React.FC<NotificationPreferencesProps> = ({ 
   };
 
   return (
-    <div className="bg-surface border border-border rounded-[32px] p-6 sm:p-8 shadow-sm">
+    <div className="glass-card border rounded-[32px] p-6 sm:p-8">
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-6 border-b border-border/60 pb-4">
         <div>
           <h3 className="font-bold text-lg text-ink">Notification Preferences</h3>

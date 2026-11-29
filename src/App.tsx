@@ -18,6 +18,7 @@ import Navbar from './components/Navbar';
 import { useVoiceChat } from './hooks/useVoiceChat';
 import Dashboard from './components/Dashboard';
 import Assistant from './components/Assistant';
+import AiVoiceWidget from './components/AiVoiceWidget';
 import Partner from './components/Partner';
 import ProviderPortal from './components/ProviderPortal';
 import CalendarTab from './components/CalendarTab';
@@ -37,6 +38,7 @@ import SplashScreen from './components/SplashScreen';
 import UserProfile from './components/UserProfile';
 import { SMSNotification } from './types';
 import { PROPERTIES, SERVICES } from './constants/properties';
+import { getApiAuthHeaders } from './services/apiAuth';
 
 export default function App() {
   const [userRole, setUserRole] = useState<'customer' | 'partner' | 'provider'>('customer');
@@ -64,7 +66,7 @@ export default function App() {
     { code: 'ko-KR', label: 'KO', name: 'Korean' },
   ];
   const [isHighThinking, setIsHighThinking] = useState(false);
-  const [response, setResponse] = useState('สวัสดีครับ ผมคือ AI ผู้ช่วยส่วนตัวของคุณ วันนี้มีอะไรให้ผมช่วยไหมครับ?');
+  const [response, setResponse] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'success'>('idle');
   const [syncedEventsCount, setSyncedEventsCount] = useState<number>(0);
@@ -165,6 +167,14 @@ export default function App() {
   useEffect(() => {
     setAiResponse("");
   }, [selectedService]);
+
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const handleQuota = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleQuota);
+  }, []);
 
   useEffect(() => {
     // Listen for foreground FCM messages
@@ -678,15 +688,23 @@ export default function App() {
   const handleSyncAll = async (icalUrlParam?: string, calendarIdParam?: string, icalUrlsParam?: { name: string; url: string }[]) => {
     const url = icalUrlParam || icalUrl || "https://ical.your.rentals/export/ical/d3eM12k4KxjbRmGxVqyY8ZQl9pLBGNo5/en.ics";
     const calId = calendarIdParam || calendarId;
+    const activePartnerId = user?.uid || 'user_npsx28';
+    const scopedPropertyId = `${activePartnerId.replace(/[^a-zA-Z0-9_-]/g, '_')}_cal_01`;
     
     setSyncStatus('syncing');
     try {
-      const res = await axios.post<{ data: any[], conflicts: any[] }>('/api/calendar/sync-all', {
-        icalUrl: url,
-        icalUrls: icalUrlsParam,
-        propertyId: "prop_01",
-        calendarId: calId
-      });
+      const headers = await getApiAuthHeaders();
+      const res = await axios.post<{ data: any[], conflicts: any[], skippedChannels?: string[] }>(
+        '/api/calendar/sync-all',
+        {
+          partnerId: activePartnerId,
+          icalUrl: url,
+          icalUrls: icalUrlsParam,
+          propertyId: scopedPropertyId,
+          calendarId: calId
+        },
+        { headers }
+      );
       // Update state for consistency if new values provided
       if (icalUrlParam) setIcalUrl(icalUrlParam);
       if (calendarIdParam) setCalendarId(calendarIdParam);
@@ -695,12 +713,19 @@ export default function App() {
       setConflicts(res.data.conflicts);
       setSyncedEventsCount(res.data.data.length);
       setLastSyncTime(new Date().toLocaleTimeString());
-      setSyncError(null);
+      if (Array.isArray(res.data.skippedChannels) && res.data.skippedChannels.length > 0) {
+        setSyncError(`ระบบข้ามลิงก์ปฏิทินที่ไม่ปลอดภัย (${res.data.skippedChannels.join(', ')}) กรุณาใช้ลิงก์ https:// จากเว็บไซต์ภายนอกเท่านั้น`);
+      } else {
+        setSyncError(null);
+      }
       setSyncStatus('success');
       setTimeout(() => setSyncStatus('idle'), 3000);
     } catch (err: any) {
-      console.error('Sync failed:', err);
-      setSyncError(err.message || 'Sync failed');
+      const friendlyMsg =
+        err?.response?.data?.error ||
+        err?.message ||
+        'ไม่สามารถซิงค์ปฏิทินได้ชั่วคราว กรุณาลองกดซิงค์ใหม่อีกครั้ง';
+      setSyncError(friendlyMsg);
       setSyncStatus('idle');
     }
   };
@@ -947,9 +972,27 @@ export default function App() {
         onClearAll={handleClearAllSMS}
       />
 
-      <main className="min-h-screen bg-bg flex flex-col items-center p-0 font-sans overflow-hidden selection:bg-accent/10 text-ink">
+      <main className="min-h-screen bg-bg flex flex-col items-center p-0 font-sans overflow-x-hidden selection:bg-accent/10 text-ink">
       <OfflineIndicator />
       {/* Navbar Integration */}
+      {/* Google Maps Platform Demo Key Client-Side Quota Defense Top Banner */}
+      {gmpQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm w-full">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+
       <Navbar 
         activeTab={activeTab} 
         setActiveTab={setActiveTab} 
@@ -968,7 +1011,105 @@ export default function App() {
         onOpenSplash={() => setIsSplashOpen(true)}
       />
 
-      <div className="flex-1 w-full max-w-6xl mx-auto flex flex-col items-center justify-center px-8 gap-12 py-12 overflow-y-auto">
+      <div className="w-full border-b border-border/60 bg-white/40 dark:bg-black/25 backdrop-blur-[12px]">
+        <div
+          className={`max-w-6xl mx-auto px-4 sm:px-8 py-3 grid gap-2.5 ${
+            !isCustomerOnly ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 max-w-md'
+          }`}
+        >
+          <AiVoiceWidget
+            isListening={isListening}
+            isVoiceActive={isVoiceActive}
+            isAssistantActive={activeTab === 'assistant'}
+            toggleVoiceChat={toggleVoiceChat}
+            toggleLang={toggleLang}
+            onOpenAssistant={() => {
+              handleRoleChange('customer');
+              setActiveTab('assistant');
+            }}
+          />
+
+          {!isCustomerOnly &&
+            [
+              {
+                id: 'customer' as const,
+                title: 'โหมดลูกค้า · Customer',
+                desc: 'จองที่พัก/บริการ และแผนที่ 3 มิติ',
+                defaultTab: 'marketplace',
+              },
+              {
+                id: 'partner' as const,
+                title: 'โหมดพาร์ทเนอร์ · Partner',
+                desc: 'เชื่อมต่อ OTA จัดการที่พัก และส่วนแบ่ง 70%',
+                defaultTab: 'partner',
+              },
+              {
+                id: 'provider' as const,
+                title: 'โหมดผู้ให้บริการ · Provider',
+                desc: 'กระดานรับงานภาคสนาม และค่าตอบแทน',
+                defaultTab: 'provider',
+              },
+            ].map((mode) => {
+              const isSelected = userRole === mode.id && activeTab !== 'assistant';
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => {
+                    handleRoleChange(mode.id);
+                    setActiveTab(mode.defaultTab);
+                  }}
+                  className={`text-left px-4 py-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0 ${
+                    isSelected
+                      ? 'glass-card border-accent'
+                      : 'bg-white/45 dark:bg-white/5 backdrop-blur-[12px] border-border/70 hover:border-border hover:bg-white/70 dark:hover:bg-white/10'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className={`text-xs font-bold truncate ${isSelected ? 'text-accent' : 'text-ink'}`}>
+                      {mode.title}
+                    </div>
+                    <div className="text-[11px] text-muted truncate">{mode.desc}</div>
+                  </div>
+                  <span
+                    className={`text-[11px] font-semibold shrink-0 ${
+                      isSelected ? 'text-accent' : 'text-muted'
+                    }`}
+                  >
+                    {isSelected ? 'กำลังใช้งาน' : 'สลับโหมด'}
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+
+        {voiceError && (
+          <div className="max-w-6xl mx-auto px-4 sm:px-8 pb-3">
+            <div className="glass-card border border-rose-300 dark:border-rose-800/60 bg-rose-50/80 dark:bg-rose-950/30 px-4 py-2.5 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300">
+              <span>{voiceError}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={window.location.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="bg-rose-600 hover:bg-rose-700 text-white font-semibold py-1 px-2.5 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  เปิดในแท็บใหม่
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setVoiceError(null)}
+                  className="border border-rose-300 dark:border-rose-800 font-semibold py-1 px-2.5 rounded-lg hover:bg-rose-100/50 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  ปิด
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="flex-1 w-full max-w-6xl mx-auto flex flex-col items-center px-4 sm:px-8 gap-8 py-8 overflow-y-auto">
         
         {activeTab === 'provider' && (
           <ProviderPortal user={user} reservations={reservations} />
@@ -987,6 +1128,8 @@ export default function App() {
             isVoiceActive={isVoiceActive}
             toggleLang={toggleLang}
             onRefine={handleRefine}
+            onSubmitQuery={handleQuery}
+            onClearResponse={() => setResponse('')}
             voiceError={voiceError}
             setVoiceError={setVoiceError}
           />
@@ -1030,7 +1173,22 @@ export default function App() {
         )}
 
         {activeTab === 'partner' && (
-          <Partner handlePartnerSubmit={handlePartnerSubmit} listings={partnerListings} reservations={reservations} />
+          <Partner
+            handlePartnerSubmit={handlePartnerSubmit}
+            listings={partnerListings}
+            reservations={reservations}
+            partnerId={user?.uid || 'user_npsx28'}
+            partnerEmail={user?.email || 'npsx28@gmail.com'}
+            isFirebaseAuthenticated={!!auth?.currentUser}
+            onSwitchDemoPartner={(nextPartnerId, nextEmail) => {
+              setUser({
+                uid: nextPartnerId,
+                email: nextEmail,
+                displayName: nextEmail,
+                emailVerified: true,
+              } as User);
+            }}
+          />
         )}
 
         {activeTab === 'calendar' && (
@@ -1046,6 +1204,10 @@ export default function App() {
             conflicts={conflicts}
             lastSyncTime={lastSyncTime}
             syncedEventsCount={syncedEventsCount}
+            syncError={syncError}
+            partnerId={user?.uid || 'user_npsx28'}
+            partnerEmail={user?.email || 'npsx28@gmail.com'}
+            listings={partnerListings}
           />
         )}
 

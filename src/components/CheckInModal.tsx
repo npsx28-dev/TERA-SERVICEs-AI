@@ -43,13 +43,13 @@ const CheckInModal: React.FC<CheckInModalProps> = ({ show, setShow, reservation,
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShow(false)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+            className="fixed inset-0 glass-backdrop"
           />
           <motion.div 
             initial={{ scale: 0.92, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.92, opacity: 0 }}
-            className="relative z-[101] w-full max-w-2xl bg-surface rounded-[32px] p-6 sm:p-8 shadow-2xl border border-border my-8"
+            className="relative z-[101] w-full max-w-2xl glass-modal rounded-[32px] p-6 sm:p-8 border my-8"
           >
             <button 
               onClick={() => setShow(false)}

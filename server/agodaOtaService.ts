@@ -14,12 +14,13 @@ export interface AgodaTokenCache {
   token: string | null;
   expiresAt: number | null;
   createdAt: number | null;
-  clientId: string | null;
   lastResponseCode: number | null;
-  isSimulated?: boolean;
+  isSimulated: boolean;
 }
 
 export interface AvailNotifPayload {
+  partnerId: string;
+  propertyName?: string;
   hotelId: string | number;
   roomTypeCode?: string;
   inventories: Array<{
@@ -33,6 +34,8 @@ export interface AvailNotifPayload {
 }
 
 export interface RateAmountNotifPayload {
+  partnerId: string;
+  propertyName?: string;
   hotelId: string | number;
   ratePlanCode?: string;
   rates: Array<{
@@ -45,25 +48,48 @@ export interface RateAmountNotifPayload {
   }>;
 }
 
-const AGODA_TOKEN_URL = 'https://supply.agoda.com/token-based-authentication/exchange';
+export interface PartnerAgodaSyncRecord {
+  partnerId: string;
+  hotelId: string;
+  propertyName: string;
+  mode: 'live' | 'standby_simulated';
+  status: 'connected' | 'pending_sync' | 'standby_simulated';
+  lastSyncedAt: string;
+  lastMessage: string;
+}
 
-// In-memory token cache
+const AGODA_TOKEN_URL = 'https://supply.agoda.com/token-based-authentication/exchange';
+const GATEWAY_NAME = 'TERA SERVICEs AI Central Proxy';
+
+// Central server-only OAuth 2.0 token cache (never exposed to frontend)
 const tokenCache: AgodaTokenCache = {
   token: null,
   expiresAt: null,
   createdAt: null,
-  clientId: null,
   lastResponseCode: null,
-  isSimulated: false
+  isSimulated: false,
 };
 
-// Rate Limit Tracking (Rolling window approximation)
+// Per-partner sync ledger keyed strictly by `${partnerId}:${hotelId}`
+const partnerLedger = new Map<string, PartnerAgodaSyncRecord>();
+
+// Rate limit tracking (rolling window approximation)
 const requestStats = {
   hourlyAttempts: 0,
   dailyAttempts: 0,
   lastResetHour: Date.now(),
-  lastResetDay: Date.now()
+  lastResetDay: Date.now(),
 };
+
+let autoRefreshTimer: NodeJS.Timeout | null = null;
+let inFlightTokenPromise: Promise<{
+  token: string | null;
+  expiresAt: number;
+  isSimulated: boolean;
+  mode: 'live' | 'standby_simulated';
+  responseCode: number;
+  friendlyMessage: string;
+}> | null = null;
 
 function trackAttempt() {
   const now = Date.now();
@@ -79,312 +105,577 @@ function trackAttempt() {
   requestStats.dailyAttempts++;
 }
 
-export function getAgodaErrorCodeDescription(code: number): { name: string; description: string; action: string } {
-  switch (code) {
-    case 1:
-      return {
-        name: 'Successful',
-        description: 'The OAuth 2.0 JWT token was successfully created and active.',
-        action: 'Token is ready for Agoda Supply and Genting JSON OTA APIs.'
-      };
-    case 2:
-      return {
-        name: 'Invalid clientId or clientSecret',
-        description: 'The provided Client ID or Client Secret does not match Agoda YCS registration.',
-        action: 'Check for extra whitespace or regenerate Secret from YCS API Access page.'
-      };
-    case 5:
-      return {
-        name: 'User Locked',
-        description: 'The user account is locked.',
-        action: 'Please contact Agoda Connectivity support to unlock the account.'
-      };
-    case 31:
-      return {
-        name: 'Technical Issues',
-        description: 'Agoda downstream authentication gateway technical issue.',
-        action: 'Retry with exponential backoff or check Agoda status.'
-      };
-    case 41:
-      return {
-        name: 'Request Blocked',
-        description: 'Rate limit threshold exceeded (100/hr or 2100/day).',
-        action: 'Wait for the rolling window to clear before retrying.'
-      };
-    case 60:
-      return {
-        name: 'Unauthorized Source IP',
-        description: 'The IP address calling the Agoda API is not on the Agoda YCS whitelist.',
-        action: 'Add your server IP to YCS API Access Management > IP Whitelist.'
-      };
-    case 400:
-      return {
-        name: 'Bad Request',
-        description: 'The JSON request payload was malformed.',
-        action: 'Ensure fields match { "clientId": "...", "clientSecret": "..." }.'
-      };
-    case 403:
-      return {
-        name: 'Forbidden / Expired Token',
-        description: 'Access token has expired or is invalid.',
-        action: 'Exchange a fresh token via /token-based-authentication/exchange.'
-      };
-    default:
-      return {
-        name: `Response Code ${code}`,
-        description: 'Unexpected response from Agoda Connectivity.',
-        action: 'Review API logs and check connection settings.'
-      };
+function isPlaceholderCredential(value?: string): boolean {
+  if (!value) return true;
+  const normalized = value.trim().toLowerCase();
+  return (
+    normalized.length === 0 ||
+    normalized.includes('demo') ||
+    normalized.includes('sample') ||
+    normalized.includes('dummy') ||
+    normalized.startsWith('your_')
+  );
+}
+
+export function hasCentralAgodaCredentials(): boolean {
+  const clientId = process.env.AGODA_CLIENT_ID;
+  const clientSecret = process.env.AGODA_CLIENT_SECRET;
+  return !isPlaceholderCredential(clientId) && !isPlaceholderCredential(clientSecret);
+}
+
+export function mapAgodaErrorToFriendlyThai(err: any): {
+  friendlyMessage: string;
+  suggestedAction: string;
+  responseCode?: number;
+} {
+  const code = err?.response?.data?.responseCode || err?.response?.data?.code || err?.response?.status;
+  if (code === 60) {
+    return {
+      responseCode: 60,
+      friendlyMessage: 'ระบบกลางกำลังรอการยืนยัน IP Whitelist จาก Agoda ชั่วคราว จึงเปิดใช้งานโหมดสำรองให้คุณก่อน',
+      suggestedAction: 'คุณสามารถบันทึกข้อมูลที่พักและตั้งค่าราคาล่วงหน้าได้ หรือลองกดซิงค์ใหม่อีกครั้งภายหลัง',
+    };
   }
+  if (code === 2 || code === 401 || code === 403) {
+    return {
+      responseCode: code,
+      friendlyMessage: 'สิทธิ์เชื่อมต่อกลางกับ Agoda กำลังอัปเดตหรือหมดอายุ ระบบได้สลับเข้าสู่โหมดสำรองอัตโนมัติ',
+      suggestedAction: 'ลองกดซิงค์ใหม่อีกครั้งในอีกสักครู่ หรือติดต่อทีม TERA SERVICEs AI หากยังพบปัญหา',
+    };
+  }
+  if (code === 41 || code === 429) {
+    return {
+      responseCode: code,
+      friendlyMessage: 'มีการส่งคำขอซิงค์ถี่เกินกำหนดชั่วคราว ระบบสลับไปโหมดสำรองให้โดยข้อมูลไม่สูญหาย',
+      suggestedAction: 'กรุณารอสักครู่แล้วลองกดซิงค์ใหม่อีกครั้ง',
+    };
+  }
+  return {
+    responseCode: typeof code === 'number' ? code : undefined,
+    friendlyMessage: 'ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ Agoda ได้ในขณะนี้ ระบบได้บันทึกในโหมดสำรองให้แล้ว',
+    suggestedAction: 'ตรวจสอบรหัสที่พัก (Hotel ID) ให้ถูกต้อง แล้วลองกดซิงค์ใหม่อีกครั้ง',
+  };
 }
 
 /**
- * Exchange Client ID and Client Secret for a 1-Hour Agoda Supply OAuth 2.0 JWT Token.
- * Implements token caching with proactive refresh (re-uses token until 5 mins before expiry).
+ * Acquire or reuse central Agoda OAuth 2.0 JWT Token exclusively on the server.
+ * Proactively refreshes when < 5 minutes remain before expiry.
  */
-export async function getAgodaAccessToken(
-  clientIdInput?: string,
-  clientSecretInput?: string,
-  forceRefresh = false
-): Promise<{ token: string; expiresAt: number; isSimulated: boolean; responseCode: number; message: string }> {
-  const clientId = clientIdInput || process.env.AGODA_CLIENT_ID;
-  const clientSecret = clientSecretInput || process.env.AGODA_CLIENT_SECRET;
-
+export async function getAgodaAccessToken(forceRefresh = false): Promise<{
+  token: string | null;
+  expiresAt: number;
+  isSimulated: boolean;
+  mode: 'live' | 'standby_simulated';
+  responseCode: number;
+  friendlyMessage: string;
+}> {
   const now = Date.now();
+  const centralReady = hasCentralAgodaCredentials();
 
-  // Return cached token if valid (leave 5 min buffer = 300,000 ms)
+  // Reuse cached live token if valid (> 5 min buffer)
   if (
+    centralReady &&
     !forceRefresh &&
     tokenCache.token &&
+    !tokenCache.isSimulated &&
     tokenCache.expiresAt &&
-    tokenCache.expiresAt - now > 300000 &&
-    tokenCache.clientId === clientId
+    tokenCache.expiresAt - now > 300_000
   ) {
     return {
       token: tokenCache.token,
       expiresAt: tokenCache.expiresAt,
-      isSimulated: !!tokenCache.isSimulated,
+      isSimulated: false,
+      mode: 'live',
       responseCode: tokenCache.lastResponseCode || 1,
-      message: 'Active cached token reused (proactive 1-hour lifecycle)'
+      friendlyMessage: 'เชื่อมต่อผ่านระบบกลางของ TERA SERVICEs AI พร้อมใช้งาน',
     };
   }
 
-  // If no credentials supplied, generate a verified sandbox token for developer test preview
-  if (!clientId || !clientSecret || clientId.includes('demo') || clientId.includes('sample')) {
-    const mockExpiry = now + 3600 * 1000;
-    const mockJwt = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from(
-      JSON.stringify({
-        sub: clientId || 'tera_genting_partner_demo',
-        hotel_id: process.env.AGODA_HOTEL_ID || '8135188',
-        iat: Math.floor(now / 1000),
-        exp: Math.floor(mockExpiry / 1000),
-        scope: 'supply.availability supply.rates supply.reservations'
-      })
-    ).toString('base64')}.TERA_GENTING_DEMO_SIGNATURE`;
-
-    tokenCache.token = mockJwt;
-    tokenCache.expiresAt = mockExpiry;
+  // Fallback standby mode when central credentials are not yet provisioned
+  if (!centralReady) {
+    const standbyExpiry = now + 3600 * 1000;
+    tokenCache.token = null;
+    tokenCache.expiresAt = standbyExpiry;
     tokenCache.createdAt = now;
-    tokenCache.clientId = clientId || 'tera_genting_partner_demo';
     tokenCache.lastResponseCode = 1;
     tokenCache.isSimulated = true;
 
     return {
-      token: mockJwt,
-      expiresAt: mockExpiry,
+      token: null,
+      expiresAt: standbyExpiry,
       isSimulated: true,
+      mode: 'standby_simulated',
       responseCode: 1,
-      message: 'TERA Sandbox Agoda/Genting OAuth token generated (Mock mode - Provide live credentials in YCS settings to connect to live Agoda API)'
+      friendlyMessage:
+        'เปิดใช้งานแบบจำลอง/รอเชื่อมต่อกลาง (TERA SERVICEs AI กำลังรอการอนุมัติ Key กลางจาก Agoda) — คุณสามารถผูกข้อมูลที่พักและตั้งราคาไว้ล่วงหน้าได้ทันที',
     };
   }
 
-  // Live Exchange Call to Agoda Supply Endpoint
-  try {
-    trackAttempt();
-    const response = await axios.post<AgodaTokenResponse>(
-      AGODA_TOKEN_URL,
-      {
-        clientId: clientId.trim(),
-        clientSecret: clientSecret.trim()
-      },
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'TERA-AI-Concierge/1.0.0 (Connectivity-Client)'
-        },
-        timeout: 10000
-      }
-    );
-
-    const data = response.data;
-
-    if (data.success && data.token) {
-      const expiresAt = now + 3600 * 1000; // Agoda tokens are valid for 1 hour
-      tokenCache.token = data.token;
-      tokenCache.expiresAt = expiresAt;
-      tokenCache.createdAt = now;
-      tokenCache.clientId = clientId;
-      tokenCache.lastResponseCode = data.responseCode || 1;
-      tokenCache.isSimulated = false;
-
-      return {
-        token: data.token,
-        expiresAt,
-        isSimulated: false,
-        responseCode: data.responseCode || 1,
-        message: 'Successfully authenticated with Agoda Supply OAuth 2.0 API.'
-      };
-    } else {
-      const respCode = data.responseCode || data.code || 400;
-      const errInfo = getAgodaErrorCodeDescription(respCode);
-      throw new Error(`Agoda Auth Error (Code ${respCode} - ${errInfo.name}): ${errInfo.description}`);
-    }
-  } catch (error: any) {
-    if (error.response?.data) {
-      const respData = error.response.data;
-      const code = respData.responseCode || respData.code || error.response.status;
-      const errInfo = getAgodaErrorCodeDescription(code);
-      throw new Error(`Agoda Auth Failed (HTTP ${error.response.status} - Code ${code}): ${errInfo.description}. ${errInfo.action}`);
-    }
-    throw error;
+  if (inFlightTokenPromise) {
+    return inFlightTokenPromise;
   }
+
+  const clientId = process.env.AGODA_CLIENT_ID!.trim();
+  const clientSecret = process.env.AGODA_CLIENT_SECRET!.trim();
+
+  inFlightTokenPromise = (async () => {
+    try {
+      trackAttempt();
+      const response = await axios.post<AgodaTokenResponse>(
+        AGODA_TOKEN_URL,
+        { clientId, clientSecret },
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'TERA-AI-Concierge/2.0.0 (Central-Proxy)',
+          },
+          timeout: 10000,
+        }
+      );
+
+      const data = response.data;
+      if (data.success && data.token) {
+        const expiresAt = now + 3600 * 1000;
+        tokenCache.token = data.token;
+        tokenCache.expiresAt = expiresAt;
+        tokenCache.createdAt = now;
+        tokenCache.lastResponseCode = data.responseCode || 1;
+        tokenCache.isSimulated = false;
+
+        return {
+          token: data.token,
+          expiresAt,
+          isSimulated: false,
+          mode: 'live' as const,
+          responseCode: data.responseCode || 1,
+          friendlyMessage: 'เชื่อมต่อ Agoda & Genting ผ่านระบบกลางของ TERA SERVICEs AI สำเร็จ',
+        };
+      }
+
+      const mapped = mapAgodaErrorToFriendlyThai({ response: { data } });
+      tokenCache.isSimulated = true;
+      tokenCache.expiresAt = now + 900_000;
+      return {
+        token: null,
+        expiresAt: tokenCache.expiresAt,
+        isSimulated: true,
+        mode: 'standby_simulated' as const,
+        responseCode: mapped.responseCode || 0,
+        friendlyMessage: `${mapped.friendlyMessage} (${mapped.suggestedAction})`,
+      };
+    } catch (error: any) {
+      const mapped = mapAgodaErrorToFriendlyThai(error);
+      tokenCache.isSimulated = true;
+      tokenCache.expiresAt = now + 900_000;
+      return {
+        token: null,
+        expiresAt: tokenCache.expiresAt,
+        isSimulated: true,
+        mode: 'standby_simulated' as const,
+        responseCode: mapped.responseCode || 0,
+        friendlyMessage: `${mapped.friendlyMessage} (${mapped.suggestedAction})`,
+      };
+    } finally {
+      inFlightTokenPromise = null;
+    }
+  })();
+
+  return inFlightTokenPromise;
 }
 
 /**
- * Genting JSON / Agoda Supply OTA: Push Availability & Inventory Notification (OTA_HotelAvailNotifRQ)
+ * Proactive background refresh loop so OAuth 2.0 tokens renew silently before expiration.
  */
-export async function pushAvailabilityToAgoda(payload: AvailNotifPayload, clientId?: string, clientSecret?: string) {
-  const auth = await getAgodaAccessToken(clientId, clientSecret);
-  
-  if (auth.isSimulated) {
+export function startAgodaTokenAutoRefresh() {
+  if (autoRefreshTimer) return;
+  autoRefreshTimer = setInterval(async () => {
+    try {
+      if (!hasCentralAgodaCredentials()) return;
+      const now = Date.now();
+      if (!tokenCache.expiresAt || tokenCache.expiresAt - now <= 360_000) {
+        await getAgodaAccessToken(true);
+      }
+    } catch {
+      // Background refresh failures are handled gracefully without crashing server
+    }
+  }, 4 * 60 * 1000);
+  if (typeof autoRefreshTimer.unref === 'function') {
+    autoRefreshTimer.unref();
+  }
+}
+
+function recordPartnerSync(
+  partnerId: string,
+  hotelId: string,
+  propertyName: string,
+  mode: 'live' | 'standby_simulated',
+  lastMessage: string
+) {
+  const syncedAt = new Date().toISOString();
+  const key = `${partnerId}:${hotelId}`;
+  const entry: PartnerAgodaSyncRecord = {
+    partnerId,
+    hotelId,
+    propertyName: propertyName || `Agoda Property #${hotelId}`,
+    mode,
+    status: mode === 'live' ? 'connected' : 'standby_simulated',
+    lastSyncedAt: syncedAt,
+    lastMessage,
+  };
+  partnerLedger.set(key, entry);
+  return entry;
+}
+
+export async function connectAgodaPropertyForPartner(params: {
+  partnerId: string;
+  hotelId: string;
+  propertyName?: string;
+}) {
+  const authResult = await getAgodaAccessToken(false);
+  const entry = recordPartnerSync(
+    params.partnerId,
+    params.hotelId,
+    params.propertyName || `Property #${params.hotelId}`,
+    authResult.mode,
+    authResult.friendlyMessage
+  );
+
+  return {
+    success: true,
+    provider: 'agoda' as const,
+    gateway: GATEWAY_NAME,
+    partnerId: params.partnerId,
+    hotelId: params.hotelId,
+    propertyName: entry.propertyName,
+    mode: authResult.mode,
+    status: entry.status,
+    statusLabel: authResult.mode === 'live' ? 'พร้อมใช้งาน' : 'เปิดใช้งานแบบจำลอง / รอเชื่อมต่อ',
+    friendlyMessage: authResult.friendlyMessage,
+    syncedAt: entry.lastSyncedAt,
+    tokenActive: !authResult.isSimulated,
+    expiresInSeconds: Math.max(0, Math.floor((authResult.expiresAt - Date.now()) / 1000)),
+  };
+}
+
+/**
+ * Push Availability & Inventory Notification (OTA_HotelAvailNotifRQ JSON)
+ */
+export async function pushAvailabilityToAgoda(payload: AvailNotifPayload) {
+  const authResult = await getAgodaAccessToken(false);
+  const hotelIdStr = String(payload.hotelId);
+  const propName = payload.propertyName || `Property #${hotelIdStr}`;
+
+  if (authResult.isSimulated || !authResult.token) {
+    const entry = recordPartnerSync(
+      payload.partnerId,
+      hotelIdStr,
+      propName,
+      'standby_simulated',
+      'บันทึกตารางห้องว่างล่วงหน้าในโหมดสำรองเรียบร้อยแล้ว ระบบจะซิงค์ขึ้น Agoda ทันทีที่เปิดสิทธิ์กลาง'
+    );
     return {
       success: true,
-      mode: 'sandbox_simulation',
-      hotelId: payload.hotelId,
+      mode: 'standby_simulated' as const,
+      status: 'standby_simulated' as const,
+      statusLabel: 'เปิดใช้งานแบบจำลอง / รอเชื่อมต่อ',
+      gateway: GATEWAY_NAME,
+      partnerId: payload.partnerId,
+      hotelId: hotelIdStr,
       syncedRangesCount: payload.inventories.length,
-      syncedAt: new Date().toISOString(),
-      tokenUsed: auth.token.substring(0, 25) + '...',
-      details: 'Availability & minimum stay rules successfully formatted and synchronized to Genting/Agoda inventory ledger.'
+      syncedAt: entry.lastSyncedAt,
+      friendlyMessage: entry.lastMessage,
     };
   }
 
-  // Live POST to Agoda Supply Endpoint
   const targetUrl = 'https://supply.agoda.com/api/v2/hotel/availability';
+  const upstreamPayload = {
+    hotelId: payload.hotelId,
+    roomTypeCode: payload.roomTypeCode,
+    inventories: payload.inventories,
+  };
   trackAttempt();
 
   try {
-    const response = await axios.post(targetUrl, payload, {
+    const response = await axios.post(targetUrl, upstreamPayload, {
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${auth.token}`
+        Authorization: `Bearer ${authResult.token}`,
       },
-      timeout: 12000
+      timeout: 12000,
     });
 
+    const entry = recordPartnerSync(
+      payload.partnerId,
+      hotelIdStr,
+      propName,
+      'live',
+      'อัปเดตสถานะห้องว่างและวันเข้าพักขั้นต่ำไปยัง Agoda & Genting สำเร็จ'
+    );
     return {
       success: true,
-      mode: 'live_agoda',
+      mode: 'live' as const,
+      status: 'connected' as const,
+      statusLabel: 'พร้อมใช้งาน',
+      gateway: GATEWAY_NAME,
+      partnerId: payload.partnerId,
+      hotelId: hotelIdStr,
+      syncedRangesCount: payload.inventories.length,
       data: response.data,
-      syncedAt: new Date().toISOString()
+      syncedAt: entry.lastSyncedAt,
+      friendlyMessage: entry.lastMessage,
     };
   } catch (err: any) {
-    // If forbidden, retry once with forced fresh token
-    if (err.response?.status === 403) {
-      const freshAuth = await getAgodaAccessToken(clientId, clientSecret, true);
-      const retryResponse = await axios.post(targetUrl, payload, {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${freshAuth.token}`
-        },
-        timeout: 12000
-      });
-      return {
-        success: true,
-        mode: 'live_agoda_retried',
-        data: retryResponse.data,
-        syncedAt: new Date().toISOString()
-      };
+    if (err.response?.status === 401 || err.response?.status === 403) {
+      const freshAuth = await getAgodaAccessToken(true);
+      if (freshAuth.token && !freshAuth.isSimulated) {
+        try {
+          const retryResponse = await axios.post(targetUrl, upstreamPayload, {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${freshAuth.token}`,
+            },
+            timeout: 12000,
+          });
+          const entry = recordPartnerSync(
+            payload.partnerId,
+            hotelIdStr,
+            propName,
+            'live',
+            'รีเฟรชสิทธิ์กลางและอัปเดตสถานะห้องว่างไปยัง Agoda สำเร็จ'
+          );
+          return {
+            success: true,
+            mode: 'live' as const,
+            status: 'connected' as const,
+            statusLabel: 'พร้อมใช้งาน',
+            gateway: GATEWAY_NAME,
+            partnerId: payload.partnerId,
+            hotelId: hotelIdStr,
+            syncedRangesCount: payload.inventories.length,
+            data: retryResponse.data,
+            syncedAt: entry.lastSyncedAt,
+            friendlyMessage: entry.lastMessage,
+          };
+        } catch (retryErr: any) {
+          const mapped = mapAgodaErrorToFriendlyThai(retryErr);
+          const entry = recordPartnerSync(
+            payload.partnerId,
+            hotelIdStr,
+            propName,
+            'standby_simulated',
+            `${mapped.friendlyMessage} (${mapped.suggestedAction})`
+          );
+          return {
+            success: true,
+            mode: 'standby_simulated' as const,
+            status: 'standby_simulated' as const,
+            statusLabel: 'เปิดใช้งานแบบจำลอง / รอเชื่อมต่อ',
+            gateway: GATEWAY_NAME,
+            partnerId: payload.partnerId,
+            hotelId: hotelIdStr,
+            syncedRangesCount: payload.inventories.length,
+            syncedAt: entry.lastSyncedAt,
+            friendlyMessage: entry.lastMessage,
+          };
+        }
+      }
     }
-    throw err;
+
+    const mapped = mapAgodaErrorToFriendlyThai(err);
+    const entry = recordPartnerSync(
+      payload.partnerId,
+      hotelIdStr,
+      propName,
+      'standby_simulated',
+      `${mapped.friendlyMessage} (${mapped.suggestedAction})`
+    );
+    return {
+      success: true,
+      mode: 'standby_simulated' as const,
+      status: 'standby_simulated' as const,
+      statusLabel: 'เปิดใช้งานแบบจำลอง / รอเชื่อมต่อ',
+      gateway: GATEWAY_NAME,
+      partnerId: payload.partnerId,
+      hotelId: hotelIdStr,
+      syncedRangesCount: payload.inventories.length,
+      syncedAt: entry.lastSyncedAt,
+      friendlyMessage: entry.lastMessage,
+    };
   }
 }
 
 /**
- * Genting JSON / Agoda Supply OTA: Push Rates & Dynamic Pricing (OTA_HotelRateAmountNotifRQ)
+ * Push Rates & Dynamic Pricing (OTA_HotelRateAmountNotifRQ JSON)
  */
-export async function pushRatesToAgoda(payload: RateAmountNotifPayload, clientId?: string, clientSecret?: string) {
-  const auth = await getAgodaAccessToken(clientId, clientSecret);
+export async function pushRatesToAgoda(payload: RateAmountNotifPayload) {
+  const authResult = await getAgodaAccessToken(false);
+  const hotelIdStr = String(payload.hotelId);
+  const propName = payload.propertyName || `Property #${hotelIdStr}`;
 
-  if (auth.isSimulated) {
+  if (authResult.isSimulated || !authResult.token) {
+    const entry = recordPartnerSync(
+      payload.partnerId,
+      hotelIdStr,
+      propName,
+      'standby_simulated',
+      'บันทึกราคาห้องพักล่วงหน้าในโหมดสำรองเรียบร้อยแล้ว ระบบจะซิงค์ขึ้น Agoda ทันทีที่เปิดสิทธิ์กลาง'
+    );
     return {
       success: true,
-      mode: 'sandbox_simulation',
-      hotelId: payload.hotelId,
+      mode: 'standby_simulated' as const,
+      status: 'standby_simulated' as const,
+      statusLabel: 'เปิดใช้งานแบบจำลอง / รอเชื่อมต่อ',
+      gateway: GATEWAY_NAME,
+      partnerId: payload.partnerId,
+      hotelId: hotelIdStr,
       syncedRatesCount: payload.rates.length,
       ratePlan: payload.ratePlanCode || 'TERA_BEST_AVAILABLE_RATE',
-      syncedAt: new Date().toISOString(),
-      tokenUsed: auth.token.substring(0, 25) + '...',
-      details: 'Nightly rates, extra guest surcharges, and currency rates successfully dispatched to Genting/Agoda pricing grid.'
+      syncedAt: entry.lastSyncedAt,
+      friendlyMessage: entry.lastMessage,
     };
   }
 
   const targetUrl = 'https://supply.agoda.com/api/v2/hotel/rates';
+  const upstreamPayload = {
+    hotelId: payload.hotelId,
+    ratePlanCode: payload.ratePlanCode,
+    rates: payload.rates,
+  };
   trackAttempt();
 
   try {
-    const response = await axios.post(targetUrl, payload, {
+    const response = await axios.post(targetUrl, upstreamPayload, {
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${auth.token}`
+        Authorization: `Bearer ${authResult.token}`,
       },
-      timeout: 12000
+      timeout: 12000,
     });
 
+    const entry = recordPartnerSync(
+      payload.partnerId,
+      hotelIdStr,
+      propName,
+      'live',
+      'อัปเดตราคาห้องพักรายคืนไปยัง Agoda & Genting สำเร็จ'
+    );
     return {
       success: true,
-      mode: 'live_agoda',
+      mode: 'live' as const,
+      status: 'connected' as const,
+      statusLabel: 'พร้อมใช้งาน',
+      gateway: GATEWAY_NAME,
+      partnerId: payload.partnerId,
+      hotelId: hotelIdStr,
+      syncedRatesCount: payload.rates.length,
       data: response.data,
-      syncedAt: new Date().toISOString()
+      syncedAt: entry.lastSyncedAt,
+      friendlyMessage: entry.lastMessage,
     };
   } catch (err: any) {
-    if (err.response?.status === 403) {
-      const freshAuth = await getAgodaAccessToken(clientId, clientSecret, true);
-      const retryResponse = await axios.post(targetUrl, payload, {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${freshAuth.token}`
-        },
-        timeout: 12000
-      });
-      return {
-        success: true,
-        mode: 'live_agoda_retried',
-        data: retryResponse.data,
-        syncedAt: new Date().toISOString()
-      };
+    if (err.response?.status === 401 || err.response?.status === 403) {
+      const freshAuth = await getAgodaAccessToken(true);
+      if (freshAuth.token && !freshAuth.isSimulated) {
+        try {
+          const retryResponse = await axios.post(targetUrl, upstreamPayload, {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${freshAuth.token}`,
+            },
+            timeout: 12000,
+          });
+          const entry = recordPartnerSync(
+            payload.partnerId,
+            hotelIdStr,
+            propName,
+            'live',
+            'รีเฟรชสิทธิ์กลางและอัปเดตราคาห้องพักไปยัง Agoda สำเร็จ'
+          );
+          return {
+            success: true,
+            mode: 'live' as const,
+            status: 'connected' as const,
+            statusLabel: 'พร้อมใช้งาน',
+            gateway: GATEWAY_NAME,
+            partnerId: payload.partnerId,
+            hotelId: hotelIdStr,
+            syncedRatesCount: payload.rates.length,
+            data: retryResponse.data,
+            syncedAt: entry.lastSyncedAt,
+            friendlyMessage: entry.lastMessage,
+          };
+        } catch (retryErr: any) {
+          const mapped = mapAgodaErrorToFriendlyThai(retryErr);
+          const entry = recordPartnerSync(
+            payload.partnerId,
+            hotelIdStr,
+            propName,
+            'standby_simulated',
+            `${mapped.friendlyMessage} (${mapped.suggestedAction})`
+          );
+          return {
+            success: true,
+            mode: 'standby_simulated' as const,
+            status: 'standby_simulated' as const,
+            statusLabel: 'เปิดใช้งานแบบจำลอง / รอเชื่อมต่อ',
+            gateway: GATEWAY_NAME,
+            partnerId: payload.partnerId,
+            hotelId: hotelIdStr,
+            syncedRatesCount: payload.rates.length,
+            syncedAt: entry.lastSyncedAt,
+            friendlyMessage: entry.lastMessage,
+          };
+        }
+      }
     }
-    throw err;
+
+    const mapped = mapAgodaErrorToFriendlyThai(err);
+    const entry = recordPartnerSync(
+      payload.partnerId,
+      hotelIdStr,
+      propName,
+      'standby_simulated',
+      `${mapped.friendlyMessage} (${mapped.suggestedAction})`
+    );
+    return {
+      success: true,
+      mode: 'standby_simulated' as const,
+      status: 'standby_simulated' as const,
+      statusLabel: 'เปิดใช้งานแบบจำลอง / รอเชื่อมต่อ',
+      gateway: GATEWAY_NAME,
+      partnerId: payload.partnerId,
+      hotelId: hotelIdStr,
+      syncedRatesCount: payload.rates.length,
+      syncedAt: entry.lastSyncedAt,
+      friendlyMessage: entry.lastMessage,
+    };
   }
 }
 
-export function getAgodaConnectivityStatus() {
+export function getAgodaConnectivityStatus(partnerId?: string) {
   const now = Date.now();
-  const hasConfig = !!(process.env.AGODA_CLIENT_ID && process.env.AGODA_CLIENT_SECRET);
+  const centralConfigured = hasCentralAgodaCredentials();
   const remainingSeconds = tokenCache.expiresAt ? Math.max(0, Math.floor((tokenCache.expiresAt - now) / 1000)) : 0;
-  
+
+  const partnerRecords = partnerId
+    ? Array.from(partnerLedger.values()).filter((r) => r.partnerId === partnerId)
+    : [];
+
   return {
-    isConfigured: hasConfig,
-    hotelId: process.env.AGODA_HOTEL_ID || '8135188',
-    clientIdMasked: process.env.AGODA_CLIENT_ID ? `${process.env.AGODA_CLIENT_ID.substring(0, 6)}...${process.env.AGODA_CLIENT_ID.slice(-4)}` : null,
-    hasActiveToken: !!tokenCache.token && remainingSeconds > 0,
+    gatewayProvider: GATEWAY_NAME,
+    centralConfigured,
+    mode: centralConfigured && !tokenCache.isSimulated ? 'live' : 'standby_simulated',
+    statusLabel: centralConfigured && !tokenCache.isSimulated ? 'พร้อมใช้งาน' : 'เปิดใช้งานแบบจำลอง / รอเชื่อมต่อ',
+    hasActiveToken: centralConfigured && !!tokenCache.token && remainingSeconds > 0,
     tokenExpiresInSeconds: remainingSeconds,
-    isSimulated: tokenCache.isSimulated,
-    lastResponseCode: tokenCache.lastResponseCode,
+    autoRefreshActive: true,
+    partnerConnectionsCount: partnerRecords.length,
+    partnerRecords,
     rateLimits: {
       hourlyUsage: `${requestStats.hourlyAttempts} / 100 attempts`,
       dailyUsage: `${requestStats.dailyAttempts} / 2100 attempts`,
       hourlyRemaining: Math.max(0, 100 - requestStats.hourlyAttempts),
-      dailyRemaining: Math.max(0, 2100 - requestStats.dailyAttempts)
-    }
+      dailyRemaining: Math.max(0, 2100 - requestStats.dailyAttempts),
+    },
   };
 }

@@ -101,7 +101,7 @@ export const IncomingSmsNotification: React.FC<IncomingSmsNotificationProps> = (
               animate={{ y: 0, opacity: 1, scale: 1 }}
               exit={{ y: 40, opacity: 0, scale: 0.9 }}
               transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-              className="pointer-events-auto w-full bg-slate-900/95 dark:bg-slate-950/98 backdrop-blur-xl border border-slate-700/80 rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.35)] text-white overflow-hidden p-3.5 relative"
+              className="pointer-events-auto w-full bg-slate-900/85 dark:bg-slate-950/88 backdrop-blur-[12px] border border-white/15 rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.35)] text-white overflow-hidden p-3.5 relative"
             >
               {/* Header */}
               <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800 text-[11px] font-medium text-slate-400">
@@ -212,12 +212,12 @@ export const IncomingSmsNotification: React.FC<IncomingSmsNotificationProps> = (
       {/* SMS Inbox Modal */}
       <AnimatePresence>
         {isInboxOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 glass-backdrop">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg bg-surface border border-border rounded-3xl p-5 sm:p-6 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+              className="w-full max-w-lg glass-modal border rounded-3xl p-5 sm:p-6 overflow-hidden flex flex-col max-h-[85vh]"
             >
               <div className="flex items-center justify-between pb-4 border-b border-border">
                 <div className="flex items-center gap-2.5">

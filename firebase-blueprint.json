@@ -102,6 +102,29 @@
         "status": { "type": "string", "enum": ["active", "triggered"] },
         "createdAt": { "type": "string" }
       }
+    },
+    "partnerConnections": {
+      "title": "partnerConnections",
+      "description": "Per-partner OTA channel and calendar connections managed through TERA SERVICEs AI central proxy",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "enum": ["agoda", "booking", "your_rentals", "ical"] },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "propertyName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "hotelCode": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "ratePlanCode": { "type": "string", "maxLength": 128 },
+        "icalUrl": { "type": "string", "maxLength": 1000 },
+        "connectionMode": { "type": "string", "enum": ["live", "standby_simulated", "pending_approval"] },
+        "status": { "type": "string", "enum": ["connected", "pending_sync", "connecting", "standby_simulated", "error"] },
+        "statusMessage": { "type": "string", "maxLength": 500 },
+        "gatewayProvider": { "type": "string", "maxLength": 100 },
+        "lastSyncedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["partnerId", "provider", "propertyId", "propertyName", "connectionMode", "status", "gatewayProvider", "lastSyncedAt", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -109,6 +132,7 @@
     "/reservations/{reservationId}": { "schema": { "$ref": "reservations" }, "description": "Service Booking Logs" },
     "/partners/{partnerId}": { "schema": { "$ref": "partners" }, "description": "Property Partnerships" },
     "/fcmTokens/{tokenId}": { "schema": { "$ref": "fcmTokens" }, "description": "Messaging Devices" },
-    "/priceAlerts/{alertId}": { "schema": { "$ref": "priceAlerts" }, "description": "Dynamic Price Monitoring" }
+    "/priceAlerts/{alertId}": { "schema": { "$ref": "priceAlerts" }, "description": "Dynamic Price Monitoring" },
+    "/partnerConnections/{connectionId}": { "schema": { "$ref": "partnerConnections" }, "description": "Isolated Per-Partner OTA & Calendar Connections" }
   }
 }

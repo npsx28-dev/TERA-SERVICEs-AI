@@ -6,6 +6,62 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidPartnerConnection(data) {
+      return data.keys().hasAll([
+          'partnerId', 'provider', 'propertyId', 'propertyName',
+          'connectionMode', 'status', 'gatewayProvider', 'lastSyncedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'partnerId', 'provider', 'propertyId', 'propertyName',
+          'hotelCode', 'roomId', 'ratePlanCode', 'icalUrl',
+          'connectionMode', 'status', 'statusMessage', 'gatewayProvider',
+          'lastSyncedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.partnerId is string
+        && data.partnerId.size() >= 1 && data.partnerId.size() <= 128
+        && data.partnerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.provider in ['agoda', 'booking', 'your_rentals', 'ical']
+        && data.propertyId is string
+        && data.propertyId.size() >= 1 && data.propertyId.size() <= 128
+        && data.propertyName is string
+        && data.propertyName.size() >= 1 && data.propertyName.size() <= 200
+        && (!('hotelCode' in data) || (data.hotelCode is string && data.hotelCode.size() <= 128))
+        && (!('roomId' in data) || (data.roomId is string && data.roomId.size() <= 128))
+        && (!('ratePlanCode' in data) || (data.ratePlanCode is string && data.ratePlanCode.size() <= 128))
+        && (!('icalUrl' in data) || (data.icalUrl is string && data.icalUrl.size() <= 1000))
+        && data.connectionMode in ['live', 'standby_simulated', 'pending_approval']
+        && data.status in ['connected', 'pending_sync', 'connecting', 'standby_simulated', 'error']
+        && (!('statusMessage' in data) || (data.statusMessage is string && data.statusMessage.size() <= 500))
+        && data.gatewayProvider is string
+        && data.gatewayProvider.size() >= 1 && data.gatewayProvider.size() <= 100
+        && data.lastSyncedAt is string
+        && data.lastSyncedAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // 1. Users Profile
     match /users/{userId} {
       allow read, write: if true;
@@ -31,10 +87,31 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // Default Fallback
-    match /{document=**} {
-      allow read, write: if false;
+    // 6. Isolated Per-Partner OTA & Calendar Connections
+    match /partnerConnections/{connectionId} {
+      allow get: if isValidId(connectionId) && (
+        !isSignedIn() || existing().partnerId == request.auth.uid
+      );
+      allow list: if !isSignedIn() || resource.data.partnerId == request.auth.uid;
+      allow create: if isValidId(connectionId)
+        && isValidPartnerConnection(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!isSignedIn() || incoming().partnerId == request.auth.uid);
+      allow update: if isValidId(connectionId)
+        && isValidPartnerConnection(incoming())
+        && incoming().partnerId == existing().partnerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (!isSignedIn() || existing().partnerId == request.auth.uid)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'provider', 'propertyId', 'propertyName', 'hotelCode',
+          'roomId', 'ratePlanCode', 'icalUrl', 'connectionMode',
+          'status', 'statusMessage', 'gatewayProvider', 'lastSyncedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(connectionId) && (
+        !isSignedIn() || existing().partnerId == request.auth.uid
+      );
     }
   }
 }
-

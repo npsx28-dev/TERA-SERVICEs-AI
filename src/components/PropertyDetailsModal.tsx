@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, X, Maximize, ExternalLink, Send } from 'lucide-react';
 import { WISE_CONFIG, getWisePaymentUrl } from '../constants/wiseConfig';
+import { PROPERTIES } from '../constants/properties';
 
 interface Property {
   id: string;
@@ -29,14 +30,14 @@ const PropertyDetailsModal: React.FC<PropertyDetailsModalProps> = ({ property, o
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
-        className="absolute inset-0 bg-ink/60 backdrop-blur-md"
+        className="absolute inset-0 glass-backdrop"
       />
       
       <motion.div 
         initial={{ opacity: 0, scale: 0.9, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 20 }}
-        className="relative w-full max-w-2xl bg-surface rounded-[48px] overflow-hidden shadow-2xl border border-border flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-2xl glass-modal rounded-[48px] overflow-hidden border flex flex-col max-h-[90vh]"
       >
         <button 
           onClick={onClose}
@@ -73,13 +74,14 @@ const PropertyDetailsModal: React.FC<PropertyDetailsModalProps> = ({ property, o
             <div className="space-y-4">
               <h4 className="text-[10px] font-black uppercase tracking-widest text-muted">Villa Gallery</h4>
               <div className="flex gap-4 overflow-x-auto pb-2 snap-x">
-                {[
-                  "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&q=80&w=600",
-                  "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&q=80&w=600",
-                  "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&q=80&w=600",
-                  "https://images.unsplash.com/photo-1582719478250-c89cae47854f?auto=format&fit=crop&q=80&w=600"
-                ].map((img, idx) => (
-                  <img key={idx} src={img} className="h-32 w-48 object-cover rounded-2xl snap-start border border-border" alt="Villa view" />
+                {[property.image, ...PROPERTIES.map((p) => p.image).filter((img) => img !== property.image)].map((img, idx) => (
+                  <img
+                    key={idx}
+                    src={img}
+                    referrerPolicy="no-referrer"
+                    className="h-32 w-48 object-cover rounded-2xl snap-start border border-border shrink-0"
+                    alt={`${property.name} gallery ${idx + 1}`}
+                  />
                 ))}
               </div>
             </div>

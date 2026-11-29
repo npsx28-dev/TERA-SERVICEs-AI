@@ -366,7 +366,7 @@ export const D3Trends: React.FC<D3TrendsProps> = ({ reservations }) => {
   const insight = getDerivedInsights();
 
   return (
-    <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm flex flex-col gap-6 relative">
+    <div className="glass-card border rounded-[32px] p-8 flex flex-col gap-6 relative">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
@@ -406,7 +406,7 @@ export const D3Trends: React.FC<D3TrendsProps> = ({ reservations }) => {
         {/* Custom Rich Tooltip */}
         {hoveredData && (
           <div
-            className="fixed pointer-events-none bg-surface/95 backdrop-blur-md border border-border p-3.5 rounded-2xl shadow-xl z-[999] transition-transform duration-75"
+            className="fixed pointer-events-none glass-modal border p-3.5 rounded-2xl z-[999] transition-transform duration-75"
             style={{
               left: hoveredData.x + 15,
               top: hoveredData.y - 65,

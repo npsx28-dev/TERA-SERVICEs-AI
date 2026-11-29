@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
+import { Search, MapPin, Star, BedDouble, ArrowUpRight, Info } from 'lucide-react';
+import { PROPERTIES, Property } from '../constants/properties';
 
 interface Service {
   id: string;
@@ -15,290 +17,336 @@ interface CatalogProps {
   marketplaceConfig: any;
   setSelectedService: (service: Service) => void;
   getPriceForService: (serviceId: string, defaultPrice: string) => string;
-  setSelectedProperty?: (property: any) => void;
+  setSelectedProperty?: (property: Property) => void;
   isOffline?: boolean;
 }
 
-const PROPERTIES = [
-  { id: 'prop_01', name: 'Ocean View Villa', price: '$250', image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=400&q=80', description: '3 bed, 2 bath luxury villa with pool', amenities: ['pool', 'wifi', 'ocean view'], bedrooms: 3 },
-  { id: 'prop_02', name: 'City Skyline Penthouse', price: '$150', image: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=400&q=80', description: 'Modern 2 bed penthouse in downtown', amenities: ['wifi', 'skyline view'], bedrooms: 2 }
-];
-
 const categories = [
-  { id: 'all', label: 'All Services', icon: '✨' },
-  { id: 'property', label: 'Property Types', icon: '🏢' },
-  { id: 'housekeeping', label: 'Housekeeping', icon: '🧹' },
-  { id: 'tours', label: 'Local Tours', icon: '🗺️' }
+  { id: 'all', label: 'ทั้งหมด (All)' },
+  { id: 'property', label: 'ที่พักแนะนำ (Stays)' },
+  { id: 'housekeeping', label: 'ดูแลบ้านและซักรีด' },
+  { id: 'tours', label: 'รับส่ง เชฟ และบริการพิเศษ' },
 ];
 
-const Catalog: React.FC<CatalogProps> = ({ 
-  services, 
-  dynamicPricing, 
-  marketplaceConfig, 
-  setSelectedService, 
+const Catalog: React.FC<CatalogProps> = ({
+  services,
+  dynamicPricing,
+  marketplaceConfig,
+  setSelectedService,
   getPriceForService,
   setSelectedProperty,
-  isOffline
+  isOffline,
 }) => {
   const [selectedBreakdown, setSelectedBreakdown] = useState<Service | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState<'all' | 'property' | 'housekeeping' | 'tours'>('all');
 
-  const filteredProperties = PROPERTIES.filter(property =>
-    property.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    property.description.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredProperties = PROPERTIES.filter(
+    (property) =>
+      property.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      property.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (property.location?.city || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const filteredServices = services.filter(service => {
-    const matchesSearch = service.name.toLowerCase().includes(searchTerm.toLowerCase());
+  const filteredServices = services.filter((service) => {
+    const matchesSearch =
+      service.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      service.description.toLowerCase().includes(searchTerm.toLowerCase());
     if (!matchesSearch) return false;
 
     if (activeCategory === 'all') return true;
-    
     if (activeCategory === 'housekeeping') {
-      return ['hsk-01', 'laundry-01', 'pet-01'].includes(service.id);
+      return ['hsk-01', 'laundry-01', 'pest-01', 'garden-01'].includes(service.id);
     }
-    
     if (activeCategory === 'tours') {
-      return ['tour-01', 'beach-01', 'trans-01', 'food-01'].includes(service.id);
+      return ['shuttle-01', 'chef-01', 'concierge-01'].includes(service.id);
     }
-    
     if (activeCategory === 'property') {
-      return ['maint-01', 'pool-01', 'concierge-01', 'photo-01', 'beauty-01'].includes(service.id);
+      return ['maint-01', 'pool-01', 'tech-01', 'concierge-01'].includes(service.id);
     }
-
     return true;
   });
 
   const getBreakdown = (service: Service) => {
-    const base = parseFloat(service.packages.basic.price.replace('$', ''));
+    const base = parseFloat(service.packages.basic.price.replace('$', '')) || 0;
     const demand = dynamicPricing?.demandFactor || 1;
     const weekend = dynamicPricing?.weekendSurcharge || 0;
     const fee = dynamicPricing?.serviceFee || 0;
     const total = base * demand + weekend + fee;
-    
+
     return {
       base: `$${base.toFixed(2)}`,
       demandMultiplier: `${(demand * 100 - 100).toFixed(0)}%`,
       weekendSurcharge: `$${weekend.toFixed(2)}`,
       serviceFee: `$${fee.toFixed(2)}`,
-      total: `$${total.toFixed(2)}`
+      total: `$${total.toFixed(2)}`,
     };
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
       className="w-full flex flex-col gap-8"
     >
-      {/* Breakdown Modal */}
+      {/* Price Breakdown Modal */}
       {selectedBreakdown && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-             onClick={() => setSelectedBreakdown(null)}>
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.9 }}
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 glass-backdrop"
+          onClick={() => setSelectedBreakdown(null)}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="bg-white p-8 rounded-3xl w-full max-w-sm shadow-2xl space-y-4"
-            onClick={e => e.stopPropagation()}
+            className="glass-modal border p-6 rounded-2xl w-full max-w-sm space-y-4"
+            onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-xl font-black uppercase tracking-tighter text-black">Price Breakdown: {selectedBreakdown.name}</h3>
-            <div className="space-y-2 text-sm text-black/80">
-              <div className="flex justify-between"><span>Base Price:</span> <span className="font-bold">{getBreakdown(selectedBreakdown).base}</span></div>
-              <div className="flex justify-between"><span>Demand Multiplier:</span> <span className="font-bold">{getBreakdown(selectedBreakdown).demandMultiplier}</span></div>
-              <div className="flex justify-between"><span>Weekend Surcharge:</span> <span className="font-bold">{getBreakdown(selectedBreakdown).weekendSurcharge}</span></div>
-              <div className="flex justify-between"><span>Service Fee:</span> <span className="font-bold">{getBreakdown(selectedBreakdown).serviceFee}</span></div>
-              <div className="border-t pt-2 mt-2 flex justify-between font-black text-lg text-black"><span>Total:</span> <span>{getBreakdown(selectedBreakdown).total}</span></div>
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted">รายละเอียดราคา</p>
+              <h3 className="text-lg font-bold text-ink">{selectedBreakdown.name}</h3>
             </div>
-            <button 
+            <div className="space-y-2.5 text-sm text-muted border-t border-b border-border py-4 tabular-nums">
+              <div className="flex justify-between">
+                <span>ราคาเริ่มต้น</span>
+                <span className="font-semibold text-ink">{getBreakdown(selectedBreakdown).base}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>ปรับตามความต้องการ</span>
+                <span className="font-semibold text-ink">{getBreakdown(selectedBreakdown).demandMultiplier}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>ค่าบริการวันหยุด</span>
+                <span className="font-semibold text-ink">{getBreakdown(selectedBreakdown).weekendSurcharge}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>ค่าธรรมเนียมระบบ</span>
+                <span className="font-semibold text-ink">{getBreakdown(selectedBreakdown).serviceFee}</span>
+              </div>
+              <div className="border-t border-border pt-2.5 flex justify-between font-bold text-base text-ink">
+                <span>ยอดรวมประมาณการ</span>
+                <span className="text-accent">{getBreakdown(selectedBreakdown).total}</span>
+              </div>
+            </div>
+            <button
+              type="button"
               onClick={() => setSelectedBreakdown(null)}
-              className="w-full py-3 bg-deep-pastel-pink text-white font-black rounded-xl hover:bg-opacity-90 mt-4 cursor-pointer"
+              className="w-full py-2.5 bg-accent text-white text-sm font-semibold rounded-xl hover:opacity-90 transition-opacity cursor-pointer"
             >
-              Close
+              ปิดหน้าต่าง
             </button>
           </motion.div>
         </div>
       )}
 
+      {/* Header + Search */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-3xl font-extrabold">Service Marketplace</h2>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-xs text-muted font-medium">
+            <span>TERA Marketplace</span>
+            <span aria-hidden="true">·</span>
+            <span>{PROPERTIES.length} ที่พักคัดสรร</span>
+            <span aria-hidden="true">·</span>
+            <span>{services.length} บริการไลฟ์สไตล์</span>
             {isOffline && (
-              <span className="bg-amber-500/10 border border-amber-500/20 text-amber-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest shadow-sm">
-                Offline Mode (Cached)
-              </span>
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-amber-600 font-semibold">โหมดออฟไลน์ (แคช)</span>
+              </>
             )}
           </div>
-          <p className="text-muted font-medium">Select premium services for your stay.</p>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+            ที่พักและบริการระดับพรีเมียม
+          </h2>
         </div>
-        <div className="flex flex-wrap items-center gap-4 w-full md:w-auto">
-          <input 
-            type="text" 
-            placeholder="Search services/properties..." 
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="bg-bg border border-border px-4 py-2 rounded-xl text-sm outline-none w-full md:w-64"
-          />
+
+        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+          <div className="relative flex-1 md:w-72">
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              type="text"
+              placeholder="ค้นหาที่พัก เมือง หรือบริการ..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full glass-card border focus:border-accent pl-9 pr-4 py-2.5 rounded-xl text-sm text-ink placeholder:text-muted outline-none transition-colors"
+            />
+          </div>
           {dynamicPricing && (
-            <div className={`px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 border shrink-0 ${
-              dynamicPricing.demandFactor > 1.1 ? 'bg-amber-500/10 border-amber-500/20 text-amber-600' : 'bg-success/10 border-success/20 text-success'
-            }`}>
-              <div className={`w-1.5 h-1.5 rounded-full ${dynamicPricing.demandFactor > 1.1 ? 'bg-amber-500 animate-pulse' : 'bg-success'}`} />
-              Demand: {dynamicPricing.demandLabel}
+            <div className="text-xs font-medium text-muted glass-card border px-3.5 py-2.5 rounded-xl whitespace-nowrap">
+              ความต้องการช่วงนี้:{' '}
+              <span className="font-semibold text-ink">{dynamicPricing.demandLabel}</span>
             </div>
           )}
         </div>
       </div>
 
-      {/* Category Toggle Tabs */}
-      <div className="flex flex-wrap gap-2 md:gap-3 pb-2 border-b border-border">
+      {/* Category Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-4">
         {categories.map((category) => {
           const isActive = activeCategory === category.id;
           return (
             <button
               key={category.id}
-              onClick={() => {
-                setActiveCategory(category.id as any);
-              }}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
+              type="button"
+              onClick={() => setActiveCategory(category.id as any)}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
-                  ? 'bg-accent text-white shadow-md shadow-accent/25'
-                  : 'bg-surface border border-border text-ink hover:bg-ink/5'
+                  ? 'bg-accent text-white'
+                  : 'glass-card border text-muted hover:text-ink'
               }`}
             >
-              <span>{category.icon}</span>
-              <span>{category.label}</span>
+              {category.label}
             </button>
           );
         })}
       </div>
 
-      {/* Property Types Section inside the active tab */}
-      {activeCategory === 'property' && (
-        <div className="space-y-6">
-          <div className="flex justify-between items-center">
-            <div>
-              <h3 className="text-xl font-bold mb-1 text-ink">Exclusive Property Types</h3>
-              <p className="text-xs text-muted">Explore our signature luxury stays available on demand.</p>
-            </div>
+      {/* Featured Stays (Shown on 'all' and 'property') */}
+      {(activeCategory === 'all' || activeCategory === 'property') && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-bold text-ink">ที่พักคัดสรรพร้อมจอง (Signature Residences)</h3>
+            <span className="text-xs text-muted tabular-nums">{filteredProperties.length} รายการ</span>
           </div>
-          
+
           {filteredProperties.length === 0 ? (
-            <div className="text-center py-8 text-muted bg-surface border border-border rounded-3xl">
-              No properties found matching "{searchTerm}".
+            <div className="text-center py-10 text-sm text-muted bg-surface border border-border rounded-2xl">
+              ไม่พบที่พักที่ตรงกับ "{searchTerm}"
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {filteredProperties.map((property) => (
-                <motion.div
+                <div
                   key={property.id}
-                  whileHover={{ y: -6, scale: 1.01 }}
-                  className="bg-surface border border-border rounded-3xl overflow-hidden shadow-lg flex flex-col sm:flex-row transition-all duration-300"
+                  onClick={() => setSelectedProperty?.(property)}
+                  className="group glass-card border hover:border-accent/60 rounded-2xl overflow-hidden flex flex-col sm:flex-row transition-colors cursor-pointer"
                 >
-                  <div className="relative h-48 sm:h-auto sm:w-2/5 shrink-0">
-                    <img src={property.image} alt={property.name} className="w-full h-full object-cover" />
-                    <div className="absolute top-4 left-4 bg-accent text-white px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-md">
-                      {property.price}/night
-                    </div>
+                  <div className="relative h-48 sm:h-auto sm:w-44 shrink-0 bg-bg overflow-hidden">
+                    <img
+                      src={property.image}
+                      alt={property.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
                   </div>
-                  <div className="p-6 flex flex-col justify-between flex-1">
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-start gap-2">
-                        <h4 className="text-base font-black uppercase tracking-tight text-ink leading-tight">{property.name}</h4>
-                        <span className="text-[10px] bg-muted text-ink/70 px-2 py-0.5 rounded-md font-bold shrink-0">
-                          {property.bedrooms} Bedrooms
+                  <div className="p-5 flex flex-col justify-between flex-1 gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 text-xs text-muted">
+                        <span className="flex items-center gap-1">
+                          <MapPin size={12} />
+                          {property.location?.city || 'Thailand'}
                         </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="flex items-center gap-1 tabular-nums">
+                          <BedDouble size={12} />
+                          {property.bedrooms} ห้องนอน
+                        </span>
+                        {property.rating && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="flex items-center gap-1 text-ink font-semibold tabular-nums">
+                              <Star size={12} className="fill-amber-400 text-amber-400" />
+                              {property.rating}
+                            </span>
+                          </>
+                        )}
                       </div>
-                      <p className="text-xs text-muted leading-relaxed font-medium line-clamp-2">{property.description}</p>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {property.amenities.map((amenity) => (
-                          <span key={amenity} className="text-[9px] font-bold uppercase tracking-wider text-accent bg-accent/10 px-2 py-0.5 rounded-md">
-                            {amenity}
-                          </span>
-                        ))}
-                      </div>
+                      <h4 className="text-base font-bold text-ink leading-snug">{property.name}</h4>
+                      <p className="text-xs text-muted line-clamp-2 leading-relaxed">
+                        {property.description}
+                      </p>
                     </div>
-                    <button
-                      onClick={() => setSelectedProperty && setSelectedProperty(property)}
-                      className="mt-4 w-full bg-ink text-white hover:bg-ink/90 text-[10px] font-black uppercase tracking-widest py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      View Property Details
-                    </button>
+
+                    <div className="flex items-center justify-between pt-3 border-t border-border/70">
+                      <div className="tabular-nums">
+                        <span className="text-base font-extrabold text-ink">{property.price}</span>
+                        <span className="text-xs text-muted"> / คืน</span>
+                      </div>
+                      <span className="text-xs font-semibold text-accent flex items-center gap-1">
+                        <span>ดูรายละเอียด</span>
+                        <ArrowUpRight size={14} />
+                      </span>
+                    </div>
                   </div>
-                </motion.div>
+                </div>
               ))}
             </div>
           )}
-          
-          <div className="border-t border-border pt-8 mt-6">
-            <h3 className="text-xl font-bold mb-1 text-ink">Property-Specific Support Services</h3>
-            <p className="text-xs text-muted mb-4">Request bespoke professional maintenance and services for your property.</p>
-          </div>
         </div>
       )}
 
       {/* Services Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6 md:gap-8 bg-pastel-pink p-8 md:p-16 rounded-[48px] shadow-inner">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-ink">บริการเสริมและผู้ช่วยดูแล</h3>
+          <span className="text-xs text-muted tabular-nums">{filteredServices.length} บริการ</span>
+        </div>
+
         {filteredServices.length === 0 ? (
-          <div className="col-span-full py-16 text-center text-white/80 font-bold text-sm tracking-wide">
-            No premium services found matching "{searchTerm}" in this category.
+          <div className="py-12 text-center bg-surface border border-border rounded-2xl text-sm text-muted">
+            ไม่พบบริการที่ตรงกับ "{searchTerm}" ในหมวดหมู่นี้
           </div>
         ) : (
-          filteredServices.map((service) => (
-            <motion.div 
-              key={service.id} 
-              whileHover={{ y: -12, scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              className="flex flex-col items-center text-center gap-4 group relative"
-            >
-              <div 
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredServices.map((service) => (
+              <div
+                key={service.id}
                 onClick={() => setSelectedService(service)}
-                className="w-24 h-24 md:w-32 md:h-32 bg-white/20 backdrop-blur-sm rounded-[32px] flex items-center justify-center shadow-lg group-hover:bg-white/40 transition-all duration-500 border border-white/30 cursor-pointer"
+                className="glass-card border hover:border-accent/60 rounded-2xl p-5 flex flex-col justify-between gap-5 transition-colors cursor-pointer"
               >
-                <div className="text-5xl md:text-7xl drop-shadow-2xl transform group-hover:rotate-6 transition-transform duration-500">
-                  {service.icon}
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="text-xs text-muted font-medium">
+                      เริ่มต้น {service.packages.basic.duration}
+                    </div>
+                    <h4 className="text-base font-bold text-ink">{service.name}</h4>
+                    <p className="text-xs text-muted leading-relaxed">{service.description}</p>
+                  </div>
+                  <div className="w-12 h-12 rounded-xl bg-bg border border-border flex items-center justify-center text-2xl shrink-0">
+                    {service.icon}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-3 border-t border-border/70">
+                  <div>
+                    <div className="text-base font-extrabold text-ink tabular-nums">
+                      {getPriceForService(service.id, service.packages.basic.price)}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedBreakdown(service);
+                      }}
+                      className="text-[11px] text-muted hover:text-accent flex items-center gap-1 mt-0.5 cursor-pointer"
+                    >
+                      <Info size={11} />
+                      <span>ดูรายละเอียดราคา</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedService(service);
+                    }}
+                    className="px-3.5 py-2 bg-bg hover:bg-accent hover:text-white border border-border hover:border-accent text-ink text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    เลือกแพ็กเกจ
+                  </button>
                 </div>
               </div>
-              
-              <div className="space-y-1">
-                <h3 className="font-black text-xs md:text-sm uppercase tracking-tighter text-white drop-shadow-sm">{service.name}</h3>
-                <div className="flex items-center justify-center gap-2">
-                  <p className="text-white font-black text-xs bg-deep-pastel-pink px-2 py-0.5 rounded-full shadow-sm">
-                    {getPriceForService(service.id, service.packages.basic.price)}
-                  </p>
-                </div>
-                <button 
-                  onClick={(e) => { e.stopPropagation(); setSelectedBreakdown(service); }}
-                  className="text-[9px] text-white/70 hover:text-white font-bold uppercase underline cursor-pointer"
-                >
-                  See Price Breakdown
-                </button>
-              </div>
-
-              <button 
-                onClick={() => setSelectedService(service)}
-                className="mt-1 bg-white/10 hover:bg-white/20 text-white text-[10px] font-black uppercase tracking-widest px-4 py-2 rounded-full backdrop-blur-sm transition-all border border-white/20 cursor-pointer"
-              >
-                View Details
-              </button>
-
-              {dynamicPricing && dynamicPricing.demandFactor > 1.1 && (
-                <div className="absolute -top-2 -right-2">
-                  <span className="bg-amber-400 text-white text-[8px] font-black px-2 py-1 rounded-full uppercase tracking-tighter shadow-md animate-bounce">Surge</span>
-                </div>
-              )}
-            </motion.div>
-          ))
+            ))}
+          </div>
         )}
       </div>
 
       {marketplaceConfig && (
-        <div className="flex justify-center">
-          <div className="bg-surface border border-border px-6 py-3 rounded-2xl text-xs font-bold uppercase tracking-widest shadow-sm flex items-center gap-4">
-            <span className="text-muted">Direct Booking Benefit:</span> 
-            <span className="text-deep-pastel-pink bg-deep-pastel-pink/10 px-3 py-1 rounded-lg">{marketplaceConfig.pricingRules.directBookingDiscount}</span>
-          </div>
+        <div className="glass-card border px-5 py-3.5 rounded-2xl text-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="text-muted font-medium">สิทธิพิเศษสำหรับการจองตรงผ่านระบบ</span>
+          <span className="font-bold text-accent">
+            {marketplaceConfig.pricingRules.directBookingDiscount}
+          </span>
         </div>
       )}
     </motion.div>

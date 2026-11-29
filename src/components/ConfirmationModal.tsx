@@ -279,13 +279,13 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={() => setShowConfirmation(false)}
-        className="absolute inset-0 bg-ink/80 backdrop-blur-xl"
+        className="absolute inset-0 glass-backdrop"
       />
       <motion.div 
         initial={{ opacity: 0, scale: 0.9, y: 30 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 30 }}
-        className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-surface rounded-[40px] shadow-2xl border border-border scrollbar-thin scrollbar-thumb-border"
+        className="relative w-full max-w-md max-h-[90vh] overflow-y-auto glass-modal rounded-[40px] border scrollbar-thin scrollbar-thumb-border"
       >
         <div className="bg-success/10 p-10 flex flex-col items-center text-center gap-4">
           <div className="w-20 h-20 bg-success text-white rounded-full flex items-center justify-center shadow-lg shadow-success/20">

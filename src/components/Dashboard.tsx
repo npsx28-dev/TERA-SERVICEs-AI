@@ -358,7 +358,7 @@ const Dashboard: React.FC<DashboardProps> = ({
           >
             <Sparkles size={16} /> Sync All Assets
           </button>
-          <div className="flex items-center gap-2 bg-surface p-2 rounded-xl border border-border">
+          <div className="flex items-center gap-2 glass-card p-2 rounded-xl border">
             <input 
                 type="checkbox" 
                 id="auto-sync" 
@@ -381,7 +381,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                 placeholder="Search bookings by service or guest email..."
                 value={reservationSearch}
                 onChange={(e) => setReservationSearch(e.target.value)}
-                className="w-full bg-surface border border-border rounded-2xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-accent transition-all"
+                className="w-full glass-card border rounded-2xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-accent transition-all"
               />
             </div>
             <div className="flex gap-2">
@@ -389,17 +389,17 @@ const Dashboard: React.FC<DashboardProps> = ({
                 type="date"
                 value={startDateFilter}
                 onChange={(e) => setStartDateFilter(e.target.value)}
-                className="bg-surface border border-border rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-all"
+                className="glass-card border rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-all"
               />
               <input 
                 type="date"
                 value={endDateFilter}
                 onChange={(e) => setEndDateFilter(e.target.value)}
-                className="bg-surface border border-border rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-all"
+                className="glass-card border rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-all"
               />
               <button 
                 onClick={() => { setStartDateFilter(''); setEndDateFilter(''); }}
-                className="bg-bg border border-border rounded-2xl px-3 py-3 text-xs font-bold text-muted hover:text-rose-500"
+                className="glass-card border rounded-2xl px-3 py-3 text-xs font-bold text-muted hover:text-rose-500"
               >
                 Clear
               </button>
@@ -407,13 +407,13 @@ const Dashboard: React.FC<DashboardProps> = ({
             <div className="flex gap-2">
               <button 
                 onClick={() => exportToCSV(filteredReservations, 'Reservations')}
-                className="bg-surface border border-border rounded-2xl px-4 py-3 text-sm font-bold flex items-center gap-2 hover:bg-bg transition-all"
+                className="glass-card border rounded-2xl px-4 py-3 text-sm font-bold flex items-center gap-2 hover:opacity-90 transition-all"
               >
                 <FileDown size={16} /> CSV
               </button>              
               <button 
                 onClick={() => exportToPDF(filteredReservations, 'Reservations')}
-                className="bg-surface border border-border rounded-2xl px-4 py-3 text-sm font-bold flex items-center gap-2 hover:bg-bg transition-all"
+                className="glass-card border rounded-2xl px-4 py-3 text-sm font-bold flex items-center gap-2 hover:opacity-90 transition-all"
               >
                 <FileDown size={16} /> PDF
               </button>
@@ -433,7 +433,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             />
           </motion.div>
 
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2"><TrendingUp size={20} className="text-accent"/> External/OTA Bookings</h3>
             <div className="space-y-4">
               {events.length > 0 ? events.map((event, i) => (
@@ -489,7 +489,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         </div>
 
         <div className="space-y-6">
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-4 flex items-center gap-2">Voice Configuration</h3>
             <div className="space-y-4">
               <div>
@@ -506,7 +506,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
 
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2">Crypto Payment Status</h3>
             {pendingPayments.length > 0 ? (
                 <div className="space-y-4">
@@ -523,7 +523,7 @@ const Dashboard: React.FC<DashboardProps> = ({
           </div>
           
           {/* Crypto Wallet & Receive Funds (QR Code & Account) */}
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm space-y-6">
+          <div className="glass-card border rounded-[32px] p-8 space-y-6">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-lg flex items-center gap-2">
                 <Wallet size={20} className="text-accent" /> Crypto Wallet & Receive Funds
@@ -718,7 +718,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             })()}
           </div>
 
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2">
               <ShieldCheck size={20} className="text-success"/> On-Chain Proof of Stay
             </h3>
@@ -738,7 +738,7 @@ const Dashboard: React.FC<DashboardProps> = ({
 
           <D3Trends reservations={reservations} />
 
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2">Booking History</h3>
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
@@ -753,7 +753,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
           
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2"><TrendingUp size={20} className="text-accent"/> Monthly Bookings</h3>
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
@@ -768,7 +768,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
           
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Calendar size={20} className="text-accent"/> Calendar Config</h3>
             <div className="space-y-4">
               <div>
@@ -813,7 +813,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
 
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
               {notificationStatus === 'granted' ? <Bell size={20} className="text-success" /> : <BellOff size={20} className="text-muted" />}
               Push Notifications
@@ -842,7 +842,7 @@ const Dashboard: React.FC<DashboardProps> = ({
 
           <NotificationPreferencesPanel preferences={preferences} onToggle={togglePreference} onSimulateSMS={onSimulateSMS} />
 
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-4">System Status</h3>
             <div className="space-y-3">
               <div className="flex justify-between text-sm">
@@ -864,7 +864,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
 
-          <div className="bg-surface border border-border rounded-[32px] p-8 shadow-sm">
+          <div className="glass-card border rounded-[32px] p-8">
             <h3 className="font-bold text-lg mb-6 flex items-center gap-2"><Sparkles size={20} className="text-accent"/> Admin AI Insights</h3>
             <div className="space-y-4">
               <input 
@@ -934,10 +934,10 @@ const Dashboard: React.FC<DashboardProps> = ({
         <AnimatePresence>
           {showFabMenu && (
             <>
-              <motion.button initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} onClick={() => alert("Extend Booking initiated")} className="flex items-center gap-2 bg-white border border-border px-4 py-3 rounded-xl shadow-lg text-xs font-bold">
+              <motion.button initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} onClick={() => alert("Extend Booking initiated")} className="flex items-center gap-2 glass-card border text-ink px-4 py-3 rounded-xl text-xs font-bold">
                 <Clock size={16} /> Extend Booking
               </motion.button>
-              <motion.button initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} onClick={() => alert("Request Cleaning initiated")} className="flex items-center gap-2 bg-white border border-border px-4 py-3 rounded-xl shadow-lg text-xs font-bold">
+              <motion.button initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} onClick={() => alert("Request Cleaning initiated")} className="flex items-center gap-2 glass-card border text-ink px-4 py-3 rounded-xl text-xs font-bold">
                 <Sparkles size={16} /> Request Cleaning
               </motion.button>
             </>

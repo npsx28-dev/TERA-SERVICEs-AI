@@ -400,7 +400,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
       {/* Top Header Card */}
       <div 
         id="user-profile-header-card" 
-        className="bg-surface border border-border rounded-3xl p-6 sm:p-8 shadow-sm relative overflow-hidden"
+        className="glass-card border rounded-3xl p-6 sm:p-8 relative overflow-hidden"
       >
         <div className="absolute top-0 right-0 w-64 h-64 bg-accent/5 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
 
@@ -593,7 +593,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
         <motion.div 
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-surface border border-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-6"
+          className="glass-card border rounded-3xl p-6 sm:p-8 space-y-6"
         >
           <div className="flex items-center justify-between border-b border-border pb-4">
             <div>
@@ -909,7 +909,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
         <motion.div 
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-surface border border-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-6"
+          className="glass-card border rounded-3xl p-6 sm:p-8 space-y-6"
         >
           {/* Header & Controls */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-6">
@@ -1099,14 +1099,14 @@ export const UserProfile: React.FC<UserProfileProps> = ({
         {isCameraOpen && (
           <div 
             id="camera-modal-backdrop" 
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+            className="fixed inset-0 z-50 glass-backdrop flex items-center justify-center p-4 animate-fade-in"
           >
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               id="camera-modal-content"
-              className="bg-surface border border-border rounded-3xl max-w-md w-full overflow-hidden shadow-2xl relative"
+              className="glass-modal border rounded-3xl max-w-md w-full overflow-hidden relative"
             >
               {/* Modal Header */}
               <div className="px-6 py-4 border-b border-border flex items-center justify-between">
@@ -1254,14 +1254,14 @@ export const UserProfile: React.FC<UserProfileProps> = ({
         {selectedReceipt && (
           <div 
             id="receipt-modal-backdrop"
-            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+            className="fixed inset-0 z-50 glass-backdrop flex items-center justify-center p-4 animate-fade-in"
           >
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               id="receipt-modal-content"
-              className="bg-surface border border-border rounded-3xl max-w-md w-full overflow-hidden shadow-2xl relative"
+              className="glass-modal border rounded-3xl max-w-md w-full overflow-hidden relative"
             >
               {/* Receipt Header Banner */}
               <div className="bg-gradient-to-r from-accent via-pink-500 to-rose-500 p-6 text-white text-center relative">

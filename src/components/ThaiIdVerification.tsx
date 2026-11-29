@@ -129,7 +129,7 @@ const ThaiIdVerification: React.FC<ThaiIdVerificationProps> = ({ user }) => {
   };
 
   return (
-    <div className="w-full bg-surface border border-border p-8 rounded-[32px] space-y-6">
+    <div className="w-full glass-card border p-8 rounded-[32px] space-y-6">
       <div className="flex justify-between items-start gap-4">
         <div className="space-y-1">
           <span className="bg-success/15 text-success text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full">

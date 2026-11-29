@@ -9,7 +9,7 @@ const MOCK_WEATHER = [
 
 const WeatherWidget: React.FC = () => {
   return (
-    <div className="bg-surface border border-border p-6 rounded-2xl">
+    <div className="glass-card border p-6 rounded-2xl">
       <h4 className="font-bold mb-4 text-ink">3-Day Forecast</h4>
       <div className="flex gap-4">
         {MOCK_WEATHER.map((w, i) => (

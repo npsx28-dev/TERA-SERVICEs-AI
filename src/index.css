@@ -1,33 +1,99 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-bg: #FFF9FA;
+  --color-bg: #FAF7F8;
   --color-surface: #FFFFFF;
-  --color-ink: #1F1921;
-  --color-muted: #8E7A8A;
-  --color-accent: #FF5E8E;
-  --color-border: #F5E6EA;
-  --color-success: #10B981;
-  --color-pastel-pink: #FFB7C5;
-  --color-deep-pastel-pink: #FF5E8E;
+  --color-ink: #18141C;
+  --color-muted: #6E6273;
+  --color-accent: #E11D62;
+  --color-border: #ECE3E7;
+  --color-success: #16A34A;
+  --color-pastel-pink: #FFE4EC;
+  --color-deep-pastel-pink: #E11D62;
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Dark Mode */
-.dark body {
-  background-color: #0A0A0A;
-  color: #FDFDFD;
+:root {
+  --glass-nav-bg: rgba(255, 255, 255, 0.72);
+  --glass-card-bg: rgba(255, 255, 255, 0.68);
+  --glass-modal-bg: rgba(255, 255, 255, 0.82);
+  --glass-border: rgba(236, 227, 231, 0.75);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 8px 30px rgba(24, 20, 28, 0.06);
+  --glass-modal-shadow: 0 24px 64px rgba(24, 20, 28, 0.16);
 }
+
 .dark {
-  --color-bg: #0A0A0A;
-  --color-surface: #141414;
-  --color-ink: #FDFDFD;
-  --color-muted: #A1A1AA;
-  --color-border: #27272A;
+  --color-bg: #0C0A0F;
+  --color-surface: #15121A;
+  --color-ink: #F7F4F9;
+  --color-muted: #A499AB;
+  --color-accent: #FB568C;
+  --color-border: #282230;
+  --color-pastel-pink: #2A1622;
+  --color-deep-pastel-pink: #FB568C;
+  --glass-nav-bg: rgba(21, 18, 26, 0.72);
+  --glass-card-bg: rgba(24, 20, 31, 0.68);
+  --glass-modal-bg: rgba(24, 20, 31, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.11);
+  --glass-highlight: rgba(255, 255, 255, 0.06);
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
+  --glass-modal-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
 }
 
 body {
   background-color: var(--color-bg);
+  background-image:
+    radial-gradient(ellipse 75% 55% at 12% 0%, rgba(225, 29, 98, 0.08), transparent 65%),
+    radial-gradient(ellipse 65% 50% at 88% 12%, rgba(99, 102, 241, 0.06), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 50% 100%, rgba(244, 114, 182, 0.06), transparent 65%);
+  background-attachment: fixed;
   color: var(--color-ink);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  transition: background-color 0.3s, color 0.3s;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.dark body {
+  background-image:
+    radial-gradient(ellipse 75% 55% at 12% 0%, rgba(251, 86, 140, 0.12), transparent 65%),
+    radial-gradient(ellipse 65% 50% at 88% 12%, rgba(129, 140, 248, 0.09), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 50% 100%, rgba(236, 72, 153, 0.08), transparent 65%);
+}
+
+.glass-navbar {
+  background-color: var(--glass-nav-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: var(--glass-border);
+  box-shadow: inset 0 -1px 0 var(--glass-border), var(--glass-shadow);
+}
+
+.glass-card {
+  background-color: var(--glass-card-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+}
+
+.glass-modal {
+  background-color: var(--glass-modal-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-modal-shadow);
+}
+
+.glass-backdrop {
+  background-color: rgba(15, 12, 20, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

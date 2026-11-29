@@ -45,8 +45,16 @@ import {
   isValid
 } from 'date-fns';
 import * as d3 from 'd3';
+import axios from 'axios';
 import PropertyCheckInQR, { CheckInReservationData } from './PropertyCheckInQR';
 import AgodaOtaModal from './AgodaOtaModal';
+import BookingOtaModal from './BookingOtaModal';
+import {
+  PartnerConnectionRecord,
+  savePartnerConnection,
+  subscribePartnerConnections,
+} from '../services/partnerConnections';
+import { getApiAuthHeaders, isSafeExternalCalendarUrl } from '../services/apiAuth';
 
 export interface ChannelConfig {
   id: string;
@@ -82,6 +90,10 @@ interface CalendarTabProps {
   conflicts?: any[];
   lastSyncTime?: string | null;
   syncedEventsCount?: number;
+  syncError?: string | null;
+  partnerId?: string;
+  partnerEmail?: string;
+  listings?: any[];
 }
 
 const PRESET_CHANNELS: Omit<ChannelConfig, 'id'>[] = [
@@ -116,7 +128,11 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
   events = [],
   conflicts = [],
   lastSyncTime,
-  syncedEventsCount = 0
+  syncedEventsCount = 0,
+  syncError = null,
+  partnerId = 'user_npsx28',
+  partnerEmail = 'npsx28@gmail.com',
+  listings = [],
 }) => {
   const chartRef = useRef<HTMLDivElement>(null);
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
@@ -138,8 +154,19 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
 
   const [newChannelName, setNewChannelName] = useState('');
   const [newChannelUrl, setNewChannelUrl] = useState('');
+  const [channelError, setChannelError] = useState<string | null>(null);
+  const [isAddingChannel, setIsAddingChannel] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showAgodaModal, setShowAgodaModal] = useState(false);
+  const [showBookingModal, setShowBookingModal] = useState(false);
+  const [partnerConnections, setPartnerConnections] = useState<PartnerConnectionRecord[]>([]);
+
+  useEffect(() => {
+    const unsub = subscribePartnerConnections(partnerId, (items) => {
+      setPartnerConnections(items);
+    });
+    return () => unsub();
+  }, [partnerId]);
 
   // Normalize all calendar events across iCal feeds and direct reservations
   const allNormalizedEvents = useMemo(() => {
@@ -314,12 +341,21 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
   }, [selectedDay, allNormalizedEvents]);
 
   // Handle Channel Add
-  const handleAddChannel = (e: React.FormEvent) => {
+  const handleAddChannel = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newChannelUrl.trim()) return;
+    const cleanUrl = newChannelUrl.trim();
+    if (!cleanUrl) return;
+
+    if (!isSafeExternalCalendarUrl(cleanUrl)) {
+      setChannelError('ลิงก์ปฏิทินไม่ปลอดภัยหรือไม่รองรับ กรุณาใช้ลิงก์ https:// จากผู้ให้บริการภายนอก (ห้ามใช้ localhost หรือ IP ภายใน)');
+      return;
+    }
+
+    setChannelError(null);
+    setIsAddingChannel(true);
 
     let detectedPlatform: ChannelConfig['platform'] = 'custom';
-    const lowerUrl = newChannelUrl.toLowerCase();
+    const lowerUrl = cleanUrl.toLowerCase();
     if (lowerUrl.includes('your.rentals')) detectedPlatform = 'your.rentals';
     else if (lowerUrl.includes('booking')) detectedPlatform = 'booking';
     else if (lowerUrl.includes('vrbo')) detectedPlatform = 'vrbo';
@@ -331,18 +367,63 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       'External Website iCal'
     );
 
+    const safePartnerSlug = partnerId.replace(/[^a-zA-Z0-9_-]/g, '_');
     const newChan: ChannelConfig = {
-      id: `chan_${Date.now()}`,
+      id: `${safePartnerSlug}_chan_${Date.now()}`,
       name,
-      url: newChannelUrl.trim(),
+      url: cleanUrl,
       platform: detectedPlatform,
       active: true
     };
 
-    setChannels(prev => [...prev, newChan]);
-    setNewChannelName('');
-    setNewChannelUrl('');
-    setShowAddModal(false);
+    const provider =
+      detectedPlatform === 'your.rentals'
+        ? 'your_rentals'
+        : detectedPlatform === 'booking'
+          ? 'booking'
+          : 'ical';
+
+    try {
+      const headers = await getApiAuthHeaders();
+      await axios.post(
+        '/api/ota/sync',
+        {
+          partnerId,
+          propertyId: newChan.id,
+          channel: provider,
+          action: 'connect',
+          propertyName: name,
+          icalUrl: newChan.url,
+        },
+        { headers }
+      );
+
+      setChannels(prev => [...prev, newChan]);
+      setNewChannelName('');
+      setNewChannelUrl('');
+      setShowAddModal(false);
+
+      await savePartnerConnection({
+        partnerId,
+        provider,
+        propertyId: newChan.id,
+        propertyName: name,
+        icalUrl: newChan.url,
+        connectionMode: 'live',
+        status: 'connected',
+        statusMessage: 'เชื่อมต่อปฏิทิน iCal ผ่านระบบกลาง TERA SERVICEs AI เรียบร้อยแล้ว',
+        gatewayProvider: 'TERA SERVICEs AI Central Proxy',
+        lastSyncedAt: new Date().toISOString(),
+      }).catch(() => {});
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.error ||
+        err?.message ||
+        'ไม่สามารถเพิ่มช่องทางปฏิทินได้ กรุณาตรวจสอบลิงก์แล้วลองอีกครั้ง';
+      setChannelError(msg);
+    } finally {
+      setIsAddingChannel(false);
+    }
   };
 
   const handleRemoveChannel = (id: string) => {
@@ -406,7 +487,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       className="w-full max-w-5xl mx-auto space-y-6 text-ink pb-12"
     >
       {/* Top Header Card */}
-      <div className="bg-surface border border-border rounded-[32px] p-6 sm:p-8 shadow-sm">
+      <div className="glass-card border rounded-[32px] p-6 sm:p-8">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-border">
           <div className="flex items-start gap-4">
             <div className="w-14 h-14 bg-accent/10 text-accent rounded-2xl flex items-center justify-center shrink-0 shadow-inner">
@@ -486,6 +567,21 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
         </div>
       </div>
 
+      {/* Sync Error / Skipped Unsafe URL Warning Box */}
+      {syncError && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-amber-500/10 border border-amber-500/30 p-4 rounded-3xl text-left flex items-start gap-3"
+        >
+          <AlertTriangle size={18} className="text-amber-500 shrink-0 mt-0.5" />
+          <div className="flex-1 text-xs">
+            <h4 className="font-bold text-amber-800 dark:text-amber-300">แจ้งเตือนการซิงค์ปฏิทิน</h4>
+            <p className="text-amber-700 dark:text-amber-200 mt-0.5">{syncError}</p>
+          </div>
+        </motion.div>
+      )}
+
       {/* Conflicts Alert Box if any */}
       {conflicts.length > 0 && (
         <motion.div 
@@ -506,7 +602,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       )}
 
       {/* View Mode Tabs & Navigation Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-surface border border-border p-3 sm:p-4 rounded-2xl">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 glass-card border p-3 sm:p-4 rounded-2xl">
         {/* Month Picker Controls */}
         <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
           <div className="flex items-center gap-1">
@@ -580,7 +676,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
             className="grid grid-cols-1 lg:grid-cols-12 gap-6"
           >
             {/* Calendar 7-Day Grid */}
-            <div className="lg:col-span-8 bg-surface border border-border rounded-[32px] p-5 sm:p-7 shadow-sm">
+            <div className="lg:col-span-8 glass-card border rounded-[32px] p-5 sm:p-7">
               {/* Day Headers */}
               <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-2 text-center">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
@@ -655,7 +751,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
             </div>
 
             {/* Selected Day Details Drawer */}
-            <div className="lg:col-span-4 bg-surface border border-border rounded-[32px] p-6 shadow-sm flex flex-col justify-between space-y-4">
+            <div className="lg:col-span-4 glass-card border rounded-[32px] p-6 flex flex-col justify-between space-y-4">
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-border">
                   <div>
@@ -735,7 +831,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="bg-surface border border-border rounded-[32px] p-6 sm:p-8 shadow-sm space-y-4"
+            className="glass-card border rounded-[32px] p-6 sm:p-8 space-y-4"
           >
             <div className="flex items-center justify-between pb-4 border-b border-border">
               <div>
@@ -819,7 +915,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="bg-surface border border-border rounded-[32px] p-6 sm:p-8 shadow-sm space-y-6"
+            className="glass-card border rounded-[32px] p-6 sm:p-8 space-y-6"
           >
             <div className="flex items-center justify-between pb-4 border-b border-border">
               <div>
@@ -840,7 +936,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       </AnimatePresence>
 
       {/* Connected Channel Websites List & Management */}
-      <div className="bg-surface border border-border rounded-[32px] p-6 sm:p-8 shadow-sm text-left space-y-6">
+      <div className="glass-card border rounded-[32px] p-6 sm:p-8 text-left space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
           <div>
             <h3 className="text-base font-black text-ink flex items-center gap-2">
@@ -910,17 +1006,29 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
 
           <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-500/10 to-indigo-500/10 border border-blue-500/30 flex items-center justify-between">
             <div>
-              <span className="text-xs font-black uppercase text-blue-500 tracking-wider">Multi-OTA Sync</span>
-              <h4 className="text-sm font-bold text-ink">Booking & VRBO</h4>
-              <p className="text-[11px] text-muted">External .ics Feeds</p>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-black uppercase text-blue-500 tracking-wider">OTA API & iCal</span>
+                <span className="bg-blue-500/20 text-blue-600 text-[8px] font-black uppercase px-1.5 py-0.2 rounded">2-Way</span>
+              </div>
+              <h4 className="text-sm font-bold text-ink">Booking.com & VRBO</h4>
+              <p className="text-[11px] text-muted">Connectivity API + .ics</p>
             </div>
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="px-3 py-1.5 bg-surface border border-border text-ink font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-2xs hover:bg-bg shrink-0"
-            >
-              <Plus size={12} />
-              <span>Add Feed</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={() => setShowBookingModal(true)}
+                className="px-3 py-1.5 bg-[#003580] text-white font-bold text-xs rounded-xl flex items-center gap-1 shadow-sm hover:opacity-90 transition-opacity"
+              >
+                <Cpu size={12} />
+                <span>API</span>
+              </button>
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="px-2.5 py-1.5 bg-surface border border-border text-ink font-bold text-xs rounded-xl flex items-center gap-1 shadow-2xs hover:bg-bg"
+                title="Add custom .ics feed"
+              >
+                <Plus size={12} />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -979,13 +1087,13 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSelectedEventForQR(null)}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+              className="fixed inset-0 glass-backdrop"
             />
             <motion.div
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.92, opacity: 0 }}
-              className="relative z-[121] w-full max-w-2xl bg-surface rounded-[32px] p-6 sm:p-8 shadow-2xl border border-border my-8"
+              className="relative z-[121] w-full max-w-2xl glass-modal rounded-[32px] p-6 sm:p-8 border my-8"
             >
               <PropertyCheckInQR
                 reservation={selectedEventForQR}
@@ -1010,17 +1118,24 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       {/* Add New Channel Feed Modal */}
       <AnimatePresence>
         {showAddModal && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 glass-backdrop">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-surface border border-border rounded-3xl p-6 shadow-2xl text-left"
+              className="w-full max-w-md glass-modal border rounded-3xl p-6 text-left"
             >
               <h3 className="text-lg font-bold text-ink">Sync Another Website / iCal Feed</h3>
               <p className="text-xs text-muted mt-1">Paste the iCal export link from Your.Rentals, Booking.com, VRBO or your custom website.</p>
 
               <form onSubmit={handleAddChannel} className="mt-5 space-y-4">
+                {channelError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
+                    <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+                    <span>{channelError}</span>
+                  </div>
+                )}
+
                 <div>
                   <label className="text-xs font-bold text-muted uppercase tracking-wider block mb-1">Channel / Property Feed Name</label>
                   <input
@@ -1038,7 +1153,10 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                     type="url"
                     required
                     value={newChannelUrl}
-                    onChange={(e) => setNewChannelUrl(e.target.value)}
+                    onChange={(e) => {
+                      setNewChannelUrl(e.target.value);
+                      if (channelError) setChannelError(null);
+                    }}
                     placeholder="https://ical.your.rentals/export/ical/... or .ics URL"
                     className="w-full bg-bg border border-border rounded-xl px-4 py-2.5 text-xs text-ink outline-none focus:border-accent font-mono"
                   />
@@ -1051,16 +1169,20 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                 <div className="flex items-center justify-end gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShowAddModal(false)}
+                    onClick={() => {
+                      setChannelError(null);
+                      setShowAddModal(false);
+                    }}
                     className="px-4 py-2 rounded-xl border border-border text-xs font-bold text-muted hover:bg-bg"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-bold shadow-md hover:opacity-90"
+                    disabled={isAddingChannel}
+                    className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-bold shadow-md hover:opacity-90 disabled:opacity-50"
                   >
-                    Add & Connect Feed
+                    {isAddingChannel ? 'Checking...' : 'Add & Connect Feed'}
                   </button>
                 </div>
               </form>
@@ -1073,6 +1195,34 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       <AgodaOtaModal
         isOpen={showAgodaModal}
         onClose={() => setShowAgodaModal(false)}
+        partnerId={partnerId}
+        partnerEmail={partnerEmail}
+        listings={listings}
+        existingConnections={partnerConnections}
+      />
+
+      {/* Booking.com Channel & API Hub Modal */}
+      <BookingOtaModal
+        isOpen={showBookingModal}
+        onClose={() => setShowBookingModal(false)}
+        partnerId={partnerId}
+        partnerEmail={partnerEmail}
+        listings={listings}
+        existingConnections={partnerConnections}
+        onAddBookingIcal={(name, url) => {
+          const newChan: ChannelConfig = {
+            id: `chan_${Date.now()}`,
+            name,
+            url,
+            platform: 'booking',
+            active: true,
+          };
+          setChannels((prev) => [...prev, newChan]);
+          handleSyncAll(url, calendarId, [
+            ...channels.filter((c) => c.active).map((c) => ({ name: c.name, url: c.url })),
+            { name, url },
+          ]);
+        }}
       />
     </motion.div>
   );

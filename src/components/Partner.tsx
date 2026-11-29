@@ -1,46 +1,187 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { PlusCircle, TrendingUp, Percent, DollarSign, Activity, Building, Cpu, ShieldCheck } from 'lucide-react';
+import {
+  PlusCircle,
+  TrendingUp,
+  Percent,
+  DollarSign,
+  Building,
+  Cpu,
+  ShieldCheck,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  Trash2,
+  UserCheck,
+  Fingerprint,
+  Layers,
+  ExternalLink,
+} from 'lucide-react';
+import axios from 'axios';
 import AgodaOtaModal from './AgodaOtaModal';
+import BookingOtaModal from './BookingOtaModal';
+import {
+  PartnerConnectionRecord,
+  getStatusDisplayInfo,
+  removePartnerConnection,
+  savePartnerConnection,
+  subscribePartnerConnections,
+} from '../services/partnerConnections';
+import { getApiAuthHeaders } from '../services/apiAuth';
 
 interface PartnerProps {
   handlePartnerSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   listings: any[];
   reservations?: any[];
+  partnerId?: string;
+  partnerEmail?: string;
+  onSwitchDemoPartner?: (nextPartnerId: string, nextEmail: string) => void;
+  isFirebaseAuthenticated?: boolean;
 }
 
-const Partner: React.FC<PartnerProps> = ({ handlePartnerSubmit, listings, reservations = [] }) => {
+const Partner: React.FC<PartnerProps> = ({
+  handlePartnerSubmit,
+  listings,
+  reservations = [],
+  partnerId = 'user_npsx28',
+  partnerEmail = 'npsx28@gmail.com',
+  onSwitchDemoPartner,
+  isFirebaseAuthenticated = false,
+}) => {
+  const [subTab, setSubTab] = useState<'overview' | 'register' | 'listings'>('overview');
   const [category, setCategory] = useState('Villa / Apartment');
   const [showAgodaModal, setShowAgodaModal] = useState(false);
+  const [showBookingModal, setShowBookingModal] = useState(false);
+  const [connections, setConnections] = useState<PartnerConnectionRecord[]>([]);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [quickSyncBusy, setQuickSyncBusy] = useState<string | null>(null);
+  const [agodaGatewayMode, setAgodaGatewayMode] = useState<'live' | 'standby_simulated'>('standby_simulated');
+  const [bookingGatewayMode, setBookingGatewayMode] = useState<'live' | 'standby_simulated'>('standby_simulated');
+
+  useEffect(() => {
+    setConnectionError(null);
+    const unsub = subscribePartnerConnections(
+      partnerId,
+      (items) => {
+        setConnections(items);
+      },
+      (friendlyErr) => {
+        setConnectionError(friendlyErr);
+      }
+    );
+
+    Promise.all([
+      axios.get('/api/ota/agoda/status', { params: { partnerId } }).catch(() => null),
+      axios.get('/api/ota/booking/status', { params: { partnerId } }).catch(() => null),
+    ]).then(([agodaRes, bookingRes]) => {
+      if (agodaRes?.data?.mode === 'live') {
+        setAgodaGatewayMode('live');
+      } else {
+        setAgodaGatewayMode('standby_simulated');
+      }
+      if (bookingRes?.data?.mode === 'live') {
+        setBookingGatewayMode('live');
+      } else {
+        setBookingGatewayMode('standby_simulated');
+      }
+    });
+
+    return () => unsub();
+  }, [partnerId]);
+
+  const agodaConn = connections.find((c) => c.provider === 'agoda');
+  const bookingConn = connections.find((c) => c.provider === 'booking');
+  const yrConn = connections.find((c) => c.provider === 'your_rentals');
+
+  const agodaBadge = agodaConn
+    ? getStatusDisplayInfo(agodaConn.status, agodaConn.connectionMode)
+    : agodaGatewayMode === 'standby_simulated'
+      ? getStatusDisplayInfo('standby_simulated', 'standby_simulated')
+      : getStatusDisplayInfo('pending_sync');
+  const bookingBadge = bookingConn
+    ? getStatusDisplayInfo(bookingConn.status, bookingConn.connectionMode)
+    : bookingGatewayMode === 'standby_simulated'
+      ? getStatusDisplayInfo('standby_simulated', 'standby_simulated')
+      : getStatusDisplayInfo('pending_sync');
+  const yrBadge = yrConn
+    ? getStatusDisplayInfo(yrConn.status, yrConn.connectionMode)
+    : getStatusDisplayInfo('pending_sync');
+
+  const handleQuickConnectYourRentals = async () => {
+    setQuickSyncBusy('your_rentals');
+    setConnectionError(null);
+    try {
+      const targetProp = listings[0];
+      const safePartnerSlug = partnerId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const targetPropertyId = targetProp?.id || `${safePartnerSlug}_yr_villa`;
+      const targetPropertyName = targetProp?.propertyName || 'Your.Rentals Samui Villa';
+      const targetIcalUrl =
+        targetProp?.icalUrl ||
+        'https://ical.your.rentals/export/ical/d3eM12k4KxjbRmGxVqyY8ZQl9pLBGNo5/en.ics';
+
+      const headers = await getApiAuthHeaders();
+      const syncRes = await axios.post(
+        '/api/ota/sync',
+        {
+          partnerId,
+          propertyId: targetPropertyId,
+          channel: 'your_rentals',
+          action: 'connect',
+          propertyName: targetPropertyName,
+          icalUrl: targetIcalUrl,
+        },
+        { headers }
+      );
+
+      const mode: 'live' | 'standby_simulated' =
+        syncRes.data?.mode === 'live' ? 'live' : 'standby_simulated';
+
+      await savePartnerConnection({
+        partnerId,
+        provider: 'your_rentals',
+        propertyId: targetPropertyId,
+        propertyName: targetPropertyName,
+        icalUrl: targetIcalUrl,
+        connectionMode: mode,
+        status: mode === 'live' ? 'connected' : 'standby_simulated',
+        statusMessage:
+          syncRes.data?.friendlyMessage ||
+          'เชื่อมต่อปฏิทิน Your.Rentals v2 ผ่านระบบกลาง TERA SERVICEs AI เรียบร้อยแล้ว',
+        gatewayProvider: 'TERA SERVICEs AI Central Proxy',
+        lastSyncedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.error ||
+        err?.message ||
+        'ไม่สามารถเปิดการซิงค์ Your.Rentals ได้ในขณะนี้';
+      setConnectionError(msg);
+    } finally {
+      setQuickSyncBusy(null);
+    }
+  };
 
   // Dynamic stats calculations
-  const activeReservations = reservations.filter(r => r.status !== 'cancelled');
+  const activeReservations = reservations.filter((r) => r.status !== 'cancelled');
   const grossRevenue = activeReservations.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-  
-  // 70% standard owner split
-  const partnerShare = grossRevenue * 0.70;
-  // 20% co-host/staff split
-  const coHostShare = grossRevenue * 0.20;
-  // 10% platform fee
-  const platformShare = grossRevenue * 0.10;
+  const partnerShare = grossRevenue * 0.7;
+  const coHostShare = grossRevenue * 0.2;
+  const platformShare = grossRevenue * 0.1;
 
-  // Occupancy rate calculation over next 30 days
-  const activeListingsCount = listings.length || 1; // Fallback to 1 for logical base rate if listings aren't loaded yet
+  const activeListingsCount = listings.length || 1;
   const totalPotentialNights = activeListingsCount * 30;
-  
   let bookedNights = 0;
   const today = new Date();
   const endPeriod = new Date();
   endPeriod.setDate(today.getDate() + 30);
 
-  activeReservations.forEach(res => {
+  activeReservations.forEach((res) => {
     const start = res.startDate ? new Date(res.startDate) : new Date();
-    const end = res.endDate ? new Date(res.endDate) : (res.startDate ? new Date(res.startDate) : new Date());
-    
-    // Clamp to 30 day window
+    const end = res.endDate ? new Date(res.endDate) : res.startDate ? new Date(res.startDate) : new Date();
     const windowStart = start > today ? start : today;
     const windowEnd = end < endPeriod ? end : endPeriod;
-    
+
     if (windowStart <= windowEnd) {
       const diffTime = Math.abs(windowEnd.getTime() - windowStart.getTime());
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
@@ -49,260 +190,627 @@ const Partner: React.FC<PartnerProps> = ({ handlePartnerSubmit, listings, reserv
   });
 
   const rawOccupancyRate = totalPotentialNights > 0 ? (bookedNights / totalPotentialNights) * 100 : 0;
-  // Fallback to beautiful default simulated occupancy if no listings are registered but active reservations exist
-  const finalOccupancyRate = listings.length === 0 && activeReservations.length > 0 
-    ? Math.min(Math.round((activeReservations.length * 4) / 30 * 100), 100) 
-    : Math.min(Math.round(rawOccupancyRate), 100);
+  const finalOccupancyRate =
+    listings.length === 0 && activeReservations.length > 0
+      ? Math.min(Math.round(((activeReservations.length * 4) / 30) * 100), 100)
+      : Math.min(Math.round(rawOccupancyRate), 100);
+
+  const renderStatusText = (tone: string, label: string) => {
+    const colorClass =
+      tone === 'emerald'
+        ? 'text-emerald-600 dark:text-emerald-400'
+        : tone === 'amber'
+          ? 'text-amber-600 dark:text-amber-400'
+          : tone === 'rose'
+            ? 'text-rose-600 dark:text-rose-400'
+            : 'text-blue-600 dark:text-blue-400';
+
+    return (
+      <span className={`inline-flex items-center gap-1 text-xs font-semibold ${colorClass}`}>
+        {tone === 'emerald' ? <CheckCircle2 size={13} /> : <Clock size={13} />}
+        <span>{label}</span>
+      </span>
+    );
+  };
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="w-full max-w-3xl bg-surface border border-border p-12 rounded-[40px] shadow-sm space-y-12"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="w-full flex flex-col gap-8"
     >
-      {/* Dynamic Summary Stats Section */}
-      <div className="bg-bg border border-border/80 p-8 rounded-[32px] space-y-6">
-        <div>
-          <span className="bg-accent/10 text-accent text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full">
-            Ecosystem Yield & Occupancy
-          </span>
-          <h3 className="text-2xl font-black mt-2 text-ink">Partner Revenue Analytics</h3>
-          <p className="text-muted text-xs">Real-time yields, occupancy, and smart splits from active TERA bookings.</p>
+      {/* Workspace Header & Active Partner Account Scope */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-border">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 text-xs text-muted font-medium">
+            <span>Partner Hub</span>
+            <span aria-hidden="true">·</span>
+            <span>ระบบกลาง TERA SERVICEs AI (ไม่ต้องกรอก API Key)</span>
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
+            จัดการรายได้ ที่พัก และช่องทาง OTA
+          </h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-surface border border-border/60 p-5 rounded-2xl space-y-2">
-            <div className="flex justify-between items-center">
-              <span className="text-[10px] font-bold text-muted uppercase tracking-wider">Gross Booking Volume</span>
-              <DollarSign size={16} className="text-accent" />
+        {/* Partner Identity Box */}
+        <div className="glass-card border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex items-center gap-1.5 text-xs text-muted font-medium">
+              <UserCheck size={13} className="text-accent" />
+              <span>บัญชี Partner ที่ใช้งาน</span>
             </div>
-            <div>
-              <p className="text-2xl font-black text-ink">${grossRevenue.toFixed(2)}</p>
-              <p className="text-[10px] text-muted font-medium mt-1">Ecosystem value generated</p>
-            </div>
+            <div className="text-sm font-bold text-ink truncate">{partnerEmail || partnerId}</div>
+            <div className="text-[11px] font-mono text-muted truncate">ID: {partnerId}</div>
           </div>
 
-          <div className="bg-surface border border-border/60 p-5 rounded-2xl space-y-2">
-            <div className="flex justify-between items-center">
-              <span className="text-[10px] font-bold text-success uppercase tracking-wider">Your 70% Share</span>
-              <TrendingUp size={16} className="text-success" />
+          {!isFirebaseAuthenticated && onSwitchDemoPartner && (
+            <div className="flex items-center gap-1.5 bg-bg p-1 rounded-xl border border-border shrink-0">
+              <button
+                type="button"
+                onClick={() => onSwitchDemoPartner('user_npsx28', 'npsx28@gmail.com')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  partnerId === 'user_npsx28'
+                    ? 'bg-accent text-white'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                บัญชี #1
+              </button>
+              <button
+                type="button"
+                onClick={() => onSwitchDemoPartner('partner_samui_02', 'samui-villa2@tera.app')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  partnerId === 'partner_samui_02'
+                    ? 'bg-accent text-white'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                บัญชี #2
+              </button>
             </div>
-            <div>
-              <p className="text-2xl font-black text-success">${partnerShare.toFixed(2)}</p>
-              <p className="text-[10px] text-muted font-medium mt-1">Released after smart splits</p>
-            </div>
-          </div>
+          )}
+        </div>
+      </div>
 
-          <div className="bg-surface border border-border/60 p-5 rounded-2xl space-y-2">
-            <div className="flex justify-between items-center">
-              <span className="text-[10px] font-bold text-purple-500 uppercase tracking-wider">Occupancy Rate</span>
-              <Percent size={16} className="text-purple-500" />
-            </div>
-            <div>
-              <p className="text-2xl font-black text-ink">{finalOccupancyRate}%</p>
-              <p className="text-[10px] text-muted font-medium mt-1">Next 30 days projection</p>
-            </div>
-          </div>
+      {/* Sub-view Segmented Navigation */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-1 p-1 glass-card border rounded-xl overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setSubTab('overview')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'overview' ? 'bg-accent text-white' : 'text-muted hover:text-ink'
+            }`}
+          >
+            <TrendingUp size={14} />
+            <span>ภาพรวมและช่องทาง OTA</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('register')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'register' ? 'bg-accent text-white' : 'text-muted hover:text-ink'
+            }`}
+          >
+            <PlusCircle size={14} />
+            <span>ลงทะเบียนที่พัก / บริการ</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('listings')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer tabular-nums ${
+              subTab === 'listings' ? 'bg-accent text-white' : 'text-muted hover:text-ink'
+            }`}
+          >
+            <Layers size={14} />
+            <span>รายการที่พัก ({listings.length})</span>
+          </button>
         </div>
 
-        {/* Smart Splits Bar */}
-        <div className="space-y-2 pt-2 border-t border-border/40">
-          <div className="flex justify-between items-center text-[11px] font-extrabold text-ink">
-            <span>TERA SMART SPLITS BREAKDOWN</span>
-            <span className="text-accent font-black">ACTIVE SECURE CHANNEL</span>
-          </div>
-          <div className="w-full h-3 bg-border rounded-full flex overflow-hidden">
-            <div className="h-full bg-success hover:opacity-90 transition-opacity" style={{ width: '70%' }} title="70% Owner Share" />
-            <div className="h-full bg-accent hover:opacity-90 transition-opacity" style={{ width: '20%' }} title="20% Co-Host / Staff Share" />
-            <div className="h-full bg-muted-400 dark:bg-muted hover:opacity-90 transition-opacity" style={{ width: '10%' }} title="10% TERA Platform Fee" />
-          </div>
-          <div className="flex gap-4 flex-wrap text-[10px] text-muted font-bold">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-success" />
-              <span>70% Owner Split (${partnerShare.toFixed(1)})</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-accent" />
-              <span>20% Co-Host / Staff (${coHostShare.toFixed(1)})</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-muted-400 dark:bg-muted" />
-              <span>10% Platform Fee (${platformShare.toFixed(1)})</span>
-            </div>
-          </div>
-        </div>
+        {subTab !== 'register' && (
+          <button
+            type="button"
+            onClick={() => setSubTab('register')}
+            className="px-4 py-2 bg-bg hover:glass-card border text-ink text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <PlusCircle size={14} className="text-accent" />
+            <span>เพิ่มที่พักใหม่</span>
+          </button>
+        )}
+      </div>
 
-        {/* Channel Manager & iCal Sync Card Banner */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-accent/10 via-pink-500/10 to-transparent border border-accent/20 flex flex-col justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2">
-                <Building size={16} className="text-accent" />
-                <span className="text-xs font-black text-ink">Your.Rentals v2 Portal</span>
+      {/* TAB 1: Overview & OTA Channel Hub */}
+      {subTab === 'overview' && (
+        <div className="space-y-8">
+          {/* 3 Clean KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <div className="glass-card border rounded-2xl p-6 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-muted">
+                <span>ยอดจองรวม (Gross Volume)</span>
+                <DollarSign size={16} className="text-accent" />
               </div>
-              <p className="text-[11px] text-muted">
-                เชื่อมต่อปฏิทินวันว่างอัตโนมัติกับ Your.Rentals (app.your.rentals/v2/)
-              </p>
+              <div className="text-2xl sm:text-3xl font-extrabold text-ink tabular-nums">
+                ${grossRevenue.toFixed(2)}
+              </div>
+              <p className="text-xs text-muted">คำนวณจากการจองที่ใช้งานอยู่ทั้งหมด</p>
             </div>
-            <a
-              href="https://app.your.rentals/v2/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 bg-accent text-white font-bold text-xs rounded-xl shadow-sm hover:opacity-90 transition-all self-start flex items-center gap-1.5"
-            >
-              <span>เปิด Your.Rentals v2</span>
-              <Building size={13} />
-            </a>
+
+            <div className="glass-card border rounded-2xl p-6 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-muted">
+                <span>ส่วนแบ่งเจ้าของที่พัก (70%)</span>
+                <TrendingUp size={16} className="text-emerald-600" />
+              </div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                ${partnerShare.toFixed(2)}
+              </div>
+              <p className="text-xs text-muted">โอนอัตโนมัติหลังหัก Smart Splits</p>
+            </div>
+
+            <div className="glass-card border rounded-2xl p-6 space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-muted">
+                <span>อัตราการเข้าพัก (30 วัน)</span>
+                <Percent size={16} className="text-indigo-500" />
+              </div>
+              <div className="text-2xl sm:text-3xl font-extrabold text-ink tabular-nums">
+                {finalOccupancyRate}%
+              </div>
+              <p className="text-xs text-muted">คาดการณ์ความหนาแน่นการจองล่วงหน้า</p>
+            </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-transparent border border-purple-500/25 flex flex-col justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-1.5">
-                <Cpu size={16} className="text-purple-500" />
-                <span className="text-xs font-black text-ink">Agoda & Genting OTA API</span>
-                <span className="bg-purple-500/20 text-purple-600 text-[8px] font-black uppercase px-1.5 py-0.2 rounded">OAuth 2.0</span>
+          {/* Smart Splits Breakdown Bar */}
+          <div className="glass-card border rounded-2xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-ink">สัดส่วนรายได้อัตโนมัติ (TERA Smart Splits)</h3>
+                <p className="text-xs text-muted">แบ่งยอดชำระทันทีเมื่อลูกค้าทำรายการสำเร็จ</p>
               </div>
-              <p className="text-[11px] text-muted">
-                เชื่อมต่อ Native JSON OTA API จัดการราคาและสถานะห้องว่างบน Agoda
+              <div className="flex flex-wrap items-center gap-4 text-xs text-muted tabular-nums">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" />
+                  เจ้าของ 70% (${partnerShare.toFixed(1)})
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-accent" />
+                  ผู้ดูแล/ทีมงาน 20% (${coHostShare.toFixed(1)})
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-slate-400" />
+                  ระบบ 10% (${platformShare.toFixed(1)})
+                </span>
+              </div>
+            </div>
+            <div className="w-full h-2.5 bg-bg rounded-full flex overflow-hidden border border-border">
+              <div className="h-full bg-emerald-500" style={{ width: '70%' }} />
+              <div className="h-full bg-accent" style={{ width: '20%' }} />
+              <div className="h-full bg-slate-400" style={{ width: '10%' }} />
+            </div>
+          </div>
+
+          {/* Centralized OTA Connections */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h3 className="text-lg font-bold text-ink flex items-center gap-2">
+                  <ShieldCheck size={18} className="text-accent" />
+                  <span>เชื่อมต่อช่องทาง OTA และปฏิทินอัตโนมัติ</span>
+                </h3>
+                <p className="text-xs text-muted">
+                  จัดการ Token และความปลอดภัยผ่านระบบกลางของ TERA โดยไม่ต้องกรอก API Key เอง
+                </p>
+              </div>
+            </div>
+
+            {connectionError && (
+              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2.5">
+                <AlertCircle size={16} className="shrink-0" />
+                <span>{connectionError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {/* Your.Rentals v2 */}
+              <div className="glass-card border rounded-2xl p-5 flex flex-col justify-between gap-5">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-bold text-sm text-ink">
+                      <Building size={16} className="text-accent" />
+                      <span>Your.Rentals v2</span>
+                    </div>
+                  </div>
+                  <div>{renderStatusText(yrBadge.tone, yrBadge.label)}</div>
+                  <p className="text-xs text-muted leading-relaxed">
+                    ซิงค์ปฏิทินวันว่างและรายการจองข้ามแพลตฟอร์มอัตโนมัติ
+                  </p>
+                  {yrConn && (
+                    <p className="text-xs text-ink font-medium truncate">
+                      {yrConn.propertyName} · {new Date(yrConn.lastSyncedAt).toLocaleTimeString('th-TH')}
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleQuickConnectYourRentals}
+                  disabled={quickSyncBusy === 'your_rentals'}
+                  className="w-full py-2.5 px-4 bg-accent hover:opacity-90 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition-opacity flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw size={14} className={quickSyncBusy === 'your_rentals' ? 'animate-spin' : ''} />
+                  <span>{yrConn ? 'ซิงค์ปฏิทินอีกครั้ง' : 'เปิดใช้งานการซิงค์'}</span>
+                </button>
+              </div>
+
+              {/* Agoda & Genting */}
+              <div className="glass-card border rounded-2xl p-5 flex flex-col justify-between gap-5">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-bold text-sm text-ink">
+                      <Cpu size={16} className="text-purple-600" />
+                      <span>Agoda & Genting</span>
+                    </div>
+                  </div>
+                  <div>{renderStatusText(agodaBadge.tone, agodaBadge.label)}</div>
+                  <p className="text-xs text-muted leading-relaxed">
+                    เชื่อมต่อด้วยรหัสที่พัก (Hotel ID) ผ่านเกตเวย์กลางของ TERA
+                  </p>
+                  {agodaConn && (
+                    <p className="text-xs text-ink font-medium truncate">
+                      {agodaConn.propertyName} (ID: {agodaConn.propertyId})
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAgodaModal(true)}
+                  className="w-full py-2.5 px-4 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ShieldCheck size={14} />
+                  <span>{agodaConn ? 'จัดการการเชื่อมต่อ' : 'เชื่อมต่อ Agoda'}</span>
+                </button>
+              </div>
+
+              {/* Booking.com */}
+              <div className="glass-card border rounded-2xl p-5 flex flex-col justify-between gap-5">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-bold text-sm text-ink">
+                      <span className="w-5 h-5 rounded-md bg-[#003580] text-white text-[10px] font-extrabold flex items-center justify-center">
+                        B.
+                      </span>
+                      <span>Booking.com</span>
+                    </div>
+                  </div>
+                  <div>{renderStatusText(bookingBadge.tone, bookingBadge.label)}</div>
+                  <p className="text-xs text-muted leading-relaxed">
+                    เชื่อมต่อปฏิทิน 2 ทาง และปรับราคาห้องพักผ่านระบบกลาง
+                  </p>
+                  {bookingConn && (
+                    <p className="text-xs text-ink font-medium truncate">
+                      {bookingConn.propertyName} ({bookingConn.propertyId})
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowBookingModal(true)}
+                  className="w-full py-2.5 px-4 bg-[#003580] hover:opacity-90 text-white text-xs font-semibold rounded-xl transition-opacity flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ShieldCheck size={14} />
+                  <span>{bookingConn ? 'จัดการการเชื่อมต่อ' : 'เชื่อมต่อ Booking.com'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Saved Connections Table */}
+            {connections.length > 0 && (
+              <div className="glass-card border rounded-2xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-ink">
+                    รายการเชื่อมต่อของบัญชี {partnerId} ({connections.length})
+                  </span>
+                  <span className="text-xs text-muted">แยกสิทธิ์ข้อมูลเฉพาะบัญชี Partner นี้เท่านั้น</span>
+                </div>
+                <div className="divide-y divide-border">
+                  {connections.map((conn) => {
+                    const badge = getStatusDisplayInfo(conn.status, conn.connectionMode);
+                    return (
+                      <div
+                        key={conn.id}
+                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:bg-bg/50 transition-colors"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold uppercase text-ink">{conn.provider}</span>
+                            <span aria-hidden="true" className="text-muted">·</span>
+                            <span className="font-semibold text-ink truncate">{conn.propertyName}</span>
+                            <span aria-hidden="true" className="text-muted">·</span>
+                            <span className="font-mono text-muted">ID: {conn.propertyId}</span>
+                          </div>
+                          <div className="text-muted flex items-center gap-2 flex-wrap tabular-nums">
+                            <span>ซิงค์ล่าสุด: {new Date(conn.lastSyncedAt).toLocaleString('th-TH')}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{conn.gatewayProvider}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          {renderStatusText(badge.tone, badge.label)}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const headers = await getApiAuthHeaders();
+                                await axios.post(
+                                  '/api/ota/sync',
+                                  {
+                                    partnerId,
+                                    propertyId: conn.propertyId,
+                                    channel: conn.provider,
+                                    action: 'disconnect',
+                                  },
+                                  { headers }
+                                );
+                              } catch {
+                                // Keep Firestore cleanup non-blocking
+                              }
+                              removePartnerConnection(conn.id).catch((err: any) => {
+                                setConnectionError(err?.message || 'ไม่สามารถยกเลิกการเชื่อมต่อได้');
+                              });
+                            }}
+                            className="p-1.5 rounded-lg text-muted hover:text-rose-600 hover:bg-bg transition-colors cursor-pointer"
+                            title="ยกเลิกการเชื่อมต่อ"
+                            aria-label="Disconnect channel"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: Fast Registration & Property Onboarding Form */}
+      {subTab === 'register' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Fast ThaID Verification Card */}
+          <div className="lg:col-span-4 glass-card border rounded-2xl p-6 space-y-5">
+            <div className="w-11 h-11 rounded-xl bg-accent/10 text-accent flex items-center justify-center">
+              <Fingerprint size={22} />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-bold text-ink">ยืนยันตัวตนด่วนด้วย ThaID</h3>
+              <p className="text-xs text-muted leading-relaxed">
+                ดึงข้อมูลยืนยันตัวตนจากระบบรัฐเพื่อเปิดใช้งานที่พักและรับสิทธิ์เจ้าของที่พักได้รวดเร็วขึ้นโดยไม่ต้องกรอกซ้ำ
               </p>
             </div>
             <button
-              onClick={() => setShowAgodaModal(true)}
-              className="px-3 py-1.5 bg-purple-600 text-white font-bold text-xs rounded-xl shadow-sm hover:bg-purple-700 transition-all self-start flex items-center gap-1.5"
+              type="button"
+              onClick={() => (window.location.href = '/api/auth/thaid')}
+              className="w-full py-3 px-4 bg-[#1a2b4b] hover:bg-[#253a66] text-white text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>ตั้งค่า Agoda & Genting</span>
-              <ShieldCheck size={13} />
+              <Fingerprint size={16} />
+              <span>ลงทะเบียนด้วย ThaID</span>
             </button>
           </div>
-        </div>
-      </div>
 
-      <div className="text-center">
-        <div className="w-16 h-16 bg-accent/10 rounded-2xl flex items-center justify-center text-accent mx-auto mb-4">
-          <PlusCircle size={32} />
-        </div>
-        <h2 className="text-3xl font-extrabold mb-2">Partner Listing Portal</h2>
-        <p className="text-muted font-medium">Submit your property or service for Phase 1 manual integration.</p>
-
-        {/* ThaID Integration Button */}
-        <div className="mt-8 pt-8 border-t border-border">
-          <p className="text-sm text-muted mb-4 font-semibold uppercase tracking-widest">⚡️ Fast Registration</p>
-          <button
-            type="button"
-            onClick={() => window.location.href = '/api/auth/thaid'}
-            className="flex items-center justify-center gap-3 w-full bg-[#1a2b4b] text-white py-4 rounded-2xl font-bold shadow-md hover:bg-[#253a66] transition-all"
+          {/* Manual Property Form */}
+          <form
+            className="lg:col-span-8 glass-card border rounded-2xl p-6 sm:p-8 space-y-6"
+            onSubmit={handlePartnerSubmit}
           >
-            <img src="https://www.bora.dopa.go.th/images/thaid_logo.png" alt="ThaID" className="h-6 w-auto" onError={(e) => (e.currentTarget.src = "https://img.icons8.com/ios-filled/50/ffffff/fingerprint.png")} />
-            ลงทะเบียนด้วย ThaID (ไม่ต้องกรอก)
-          </button>
-          <div className="relative my-8">
-            <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border"></span></div>
-            <div className="relative flex justify-center text-xs uppercase"><span className="bg-surface px-4 text-muted font-bold tracking-widest">Or fill manually</span></div>
-          </div>
-        </div>
-      </div>
+            <div className="space-y-1 pb-4 border-b border-border">
+              <h3 className="text-lg font-bold text-ink">ลงทะเบียนที่พักหรือบริการใหม่</h3>
+              <p className="text-xs text-muted">กรอกข้อมูลเบื้องต้นเพื่อส่งตรวจสอบและเปิดขายในระบบ TERA</p>
+            </div>
 
-      <form className="space-y-6" onSubmit={handlePartnerSubmit}>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-widest text-muted">Property Name</label>
-            <input type="text" name="propertyName" required className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all" placeholder="e.g. Ocean View Villa" />
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-widest text-muted">Category</label>
-            <select name="category" value={category} onChange={(e) => setCategory(e.target.value)} className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all">
-              <option>Villa / Apartment</option>
-              <option>Housekeeping Service</option>
-              <option>Maintenance Provider</option>
-            </select>
-          </div>
-        </div>
-
-        {category === 'Villa / Apartment' && (
-          <div className="bg-bg/50 p-6 rounded-2xl border border-border space-y-6">
-            <h3 className="text-sm font-bold uppercase tracking-widest text-foreground">Property Details</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-muted">Bedrooms</label>
-                <input type="number" name="bedrooms" min="0" max="99" required className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all" placeholder="e.g. 3" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">ชื่อที่พักหรือบริการ</label>
+                <input
+                  type="text"
+                  name="propertyName"
+                  required
+                  className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink outline-none transition-colors"
+                  placeholder="เช่น Ocean View Villa Phuket"
+                />
               </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold uppercase tracking-widest text-muted">Bathrooms</label>
-                <input type="number" name="bathrooms" min="0" max="99" step="0.5" required className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all" placeholder="e.g. 2" />
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">ประเภท</label>
+                <select
+                  name="category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink outline-none transition-colors"
+                >
+                  <option>Villa / Apartment</option>
+                  <option>Housekeeping Service</option>
+                  <option>Maintenance Provider</option>
+                </select>
               </div>
             </div>
-            <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-widest text-muted">Amenities</label>
-              <input type="text" name="amenities" required pattern="^[^;]+$" title="Please enter amenities separated by commas (no semicolons)" className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all" placeholder="e.g. Pool, WiFi, Gym, Parking" />
-            </div>
-          </div>
-        )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-widest text-muted">Owner Split (%)</label>
-            <input type="number" name="ownerSplit" defaultValue="70" min="0" max="100" className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all" />
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-widest text-muted">Co-host Split (%)</label>
-            <input type="number" name="coHostSplit" defaultValue="20" min="0" max="100" className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all" />
-          </div>
-          <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-widest text-muted">Agent Split (%)</label>
-            <input type="number" name="agentSplit" defaultValue="10" min="0" max="100" className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all" />
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold uppercase tracking-widest text-muted">Channel Manager iCal Sync URL (Your.Rentals / OTA)</label>
-            <a
-              href="https://app.your.rentals/v2/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[11px] font-bold text-accent hover:underline flex items-center gap-1"
-            >
-              <span>เปิด Your.Rentals v2</span>
-              <Building size={12} />
-            </a>
-          </div>
-          <input type="url" name="icalUrl" className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all" placeholder="https://ical.your.rentals/export/ical/d3eM12k4KxjbRmGxVqyY8ZQl9pLBGNo5/en.ics" />
-          <p className="text-[11px] text-muted">
-            💡 คัดลอกลิงก์ iCal Export จาก **Your.Rentals** (app.your.rentals/v2/) เพื่อซิงค์ปฏิทินวันว่างล่าสุดและรายการจองทั้งหมดโดยอัตโนมัติ
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <label className="text-xs font-bold uppercase tracking-widest text-muted">Description & Pricing Rules</label>
-          <textarea name="description" className="w-full bg-bg border border-border p-4 rounded-xl focus:border-accent outline-none transition-all h-32" placeholder="Describe your service and any special pricing rules (e.g. long stay discounts)..." />
-        </div>
-
-        <button type="submit" className="w-full bg-accent text-white py-4 rounded-2xl font-bold shadow-lg hover:opacity-90 transition-all">
-          Submit for Verification
-        </button>
-      </form>
-
-      {/* Submitted Listings */}
-      {listings.length > 0 && (
-        <div className="pt-12 border-t border-border space-y-6">
-          <h3 className="text-xl font-black uppercase tracking-tighter">Your Submissions</h3>
-          <div className="space-y-4">
-            {listings.map((listing: any) => (
-              <div key={listing.id} className="flex justify-between items-center bg-bg p-6 rounded-2xl border border-border">
-                <div>
-                  <h4 className="font-bold text-ink">{listing.propertyName}</h4>
-                  <p className="text-xs text-muted">{listing.category}</p>
+            {category === 'Villa / Apartment' && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-ink">จำนวนห้องนอน</label>
+                  <input
+                    type="number"
+                    name="bedrooms"
+                    min="0"
+                    max="99"
+                    required
+                    className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink tabular-nums outline-none transition-colors"
+                    placeholder="3"
+                  />
                 </div>
-                <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
-                  listing.status === 'approved' ? 'bg-green-100 text-green-700' :
-                  listing.status === 'rejected' ? 'bg-red-100 text-red-700' :
-                  'bg-amber-100 text-amber-700'
-                }`}>
-                  {listing.status}
-                </span>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-ink">จำนวนห้องน้ำ</label>
+                  <input
+                    type="number"
+                    name="bathrooms"
+                    min="0"
+                    max="99"
+                    step="0.5"
+                    required
+                    className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink tabular-nums outline-none transition-colors"
+                    placeholder="2"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-ink">สิ่งอำนวยความสะดวก</label>
+                  <input
+                    type="text"
+                    name="amenities"
+                    required
+                    pattern="^[^;]+$"
+                    title="กรุณาคั่นด้วยเครื่องหมายจุลภาค (,) เท่านั้น"
+                    className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink outline-none transition-colors"
+                    placeholder="Pool, WiFi, Parking"
+                  />
+                </div>
               </div>
-            ))}
-          </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">ส่วนแบ่งเจ้าของ (%)</label>
+                <input
+                  type="number"
+                  name="ownerSplit"
+                  defaultValue="70"
+                  min="0"
+                  max="100"
+                  className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink tabular-nums outline-none transition-colors"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">ส่วนแบ่ง Co-host (%)</label>
+                <input
+                  type="number"
+                  name="coHostSplit"
+                  defaultValue="20"
+                  min="0"
+                  max="100"
+                  className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink tabular-nums outline-none transition-colors"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-ink">ค่าธรรมเนียมระบบ (%)</label>
+                <input
+                  type="number"
+                  name="agentSplit"
+                  defaultValue="10"
+                  min="0"
+                  max="100"
+                  className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink tabular-nums outline-none transition-colors"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-ink">
+                  ลิงก์ปฏิทิน iCal (Your.Rentals / Booking.com)
+                </label>
+                <a
+                  href="https://app.your.rentals/v2/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-semibold text-accent hover:underline inline-flex items-center gap-1"
+                >
+                  <span>เปิด Your.Rentals v2</span>
+                  <ExternalLink size={12} />
+                </a>
+              </div>
+              <input
+                type="url"
+                name="icalUrl"
+                className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink outline-none transition-colors"
+                placeholder="https://ical.your.rentals/export/ical/..."
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-ink">รายละเอียดและเงื่อนไขราคา</label>
+              <textarea
+                name="description"
+                className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink outline-none transition-colors h-28"
+                placeholder="อธิบายจุดเด่นของที่พัก กฎการเข้าพัก หรือหมายเหตุราคาพิเศษ..."
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-3.5 px-6 bg-accent hover:opacity-90 text-white text-sm font-semibold rounded-xl transition-opacity cursor-pointer"
+            >
+              ส่งข้อมูลเพื่อตรวจสอบและเปิดใช้งาน
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* TAB 3: Partner Submitted Listings */}
+      {subTab === 'listings' && (
+        <div className="space-y-4">
+          {listings.length === 0 ? (
+            <div className="glass-card border rounded-2xl p-12 text-center space-y-4">
+              <p className="text-sm text-muted">ยังไม่มีรายการที่พักหรือบริการที่ลงทะเบียนไว้ในบัญชีนี้</p>
+              <button
+                type="button"
+                onClick={() => setSubTab('register')}
+                className="px-5 py-2.5 bg-accent text-white text-xs font-semibold rounded-xl hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                ลงทะเบียนที่พักแรกของคุณ
+              </button>
+            </div>
+          ) : (
+            <div className="glass-card border rounded-2xl divide-y divide-border overflow-hidden">
+              {listings.map((listing: any) => (
+                <div
+                  key={listing.id}
+                  className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-bg/40 transition-colors"
+                >
+                  <div className="space-y-1">
+                    <h4 className="font-bold text-ink text-base">{listing.propertyName}</h4>
+                    <div className="flex items-center gap-2 text-xs text-muted">
+                      <span>{listing.category}</span>
+                      {listing.ownerSplit && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">ส่วนแบ่งเจ้าของ {listing.ownerSplit}%</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <span
+                    className={`text-xs font-semibold inline-flex items-center gap-1.5 ${
+                      listing.status === 'approved'
+                        ? 'text-emerald-600'
+                        : listing.status === 'rejected'
+                          ? 'text-rose-600'
+                          : 'text-amber-600'
+                    }`}
+                  >
+                    {listing.status === 'approved' ? <CheckCircle2 size={14} /> : <Clock size={14} />}
+                    <span>
+                      {listing.status === 'approved'
+                        ? 'อนุมัติแล้ว'
+                        : listing.status === 'rejected'
+                          ? 'ไม่ผ่านการตรวจสอบ'
+                          : 'รอตรวจสอบ'}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -310,6 +818,20 @@ const Partner: React.FC<PartnerProps> = ({ handlePartnerSubmit, listings, reserv
       <AgodaOtaModal
         isOpen={showAgodaModal}
         onClose={() => setShowAgodaModal(false)}
+        partnerId={partnerId}
+        partnerEmail={partnerEmail}
+        listings={listings}
+        existingConnections={connections}
+      />
+
+      {/* Booking.com OTA Modal */}
+      <BookingOtaModal
+        isOpen={showBookingModal}
+        onClose={() => setShowBookingModal(false)}
+        partnerId={partnerId}
+        partnerEmail={partnerEmail}
+        listings={listings}
+        existingConnections={connections}
       />
     </motion.div>
   );

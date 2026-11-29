@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Globe, CreditCard, ArrowRight, Search, SlidersHorizontal } from 'lucide-react';
 import { PROPERTIES } from '../constants/properties';
 import WeatherWidget from './WeatherWidget';
+import GooglePropertyMap from './GooglePropertyMap';
 
 interface LocationsTabProps {
   paymentLink: string;
@@ -37,7 +38,7 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ paymentLink, onSelectProper
       </div>
       
       {/* Search and Filters */}
-      <div className="bg-surface border border-border p-6 rounded-2xl flex flex-col md:flex-row gap-4 items-center">
+      <div className="glass-card border p-6 rounded-2xl flex flex-col md:flex-row gap-4 items-center">
         <div className="relative w-full">
             <Search className="absolute left-3 top-3.5 text-muted" size={20} />
             <input type="text" placeholder="Search by name..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full pl-10 pr-4 py-3 rounded-xl border border-border bg-bg text-sm" />
@@ -50,7 +51,13 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ paymentLink, onSelectProper
       
       <WeatherWidget />
       
-      <div id="map-container" className="w-full aspect-video bg-surface border border-border rounded-[32px] overflow-hidden shadow-sm relative group">
+      {/* Google Maps Interactive Property Map */}
+      <GooglePropertyMap 
+        properties={filteredProperties} 
+        onSelectProperty={onSelectProperty} 
+      />
+
+      <div id="map-container" className="w-full aspect-video glass-card border rounded-[32px] overflow-hidden relative group">
         <iframe 
           src="https://earth.google.com/web/data=MicKJQojCiExcE5qSVRSVWRDd0F5azlnSkJxMS1XSGRJazBDZ2FzQ1c"
           className="w-full h-full border-0"
@@ -62,7 +69,7 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ paymentLink, onSelectProper
             href="https://earth.google.com/earth/d/1pNjITRUdCwAyk9gJBq1-WHdIk0CgasCW?usp=sharing" 
             target="_blank" 
             rel="noopener noreferrer"
-            className="bg-surface border border-border px-4 py-2 rounded-full text-xs font-bold shadow-sm flex items-center gap-2 hover:bg-bg transition-colors text-ink"
+            className="glass-card border px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 hover:opacity-90 transition-opacity text-ink"
           >
             <Globe size={14} /> Open in Google Earth
           </a>
@@ -98,14 +105,14 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ paymentLink, onSelectProper
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-surface border border-border p-6 rounded-2xl">
+        <div className="glass-card border p-6 rounded-2xl">
           <h4 className="font-bold mb-2 text-ink">Active Regions</h4>
           <ul className="text-sm text-muted space-y-2">
             <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-success rounded-full" /> Southeast Asia (Primary)</li>
             <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-success rounded-full" /> Digital Nomad Hubs</li>
           </ul>
         </div>
-        <div className="bg-surface border border-border p-6 rounded-2xl">
+        <div className="glass-card border p-6 rounded-2xl">
           <h4 className="font-bold mb-2 text-ink">Property Management</h4>
           <p className="text-sm text-muted leading-relaxed">
             We specialize in managing properties listed on Your.Rentals (app.your.rentals/v2/) and other major channel platforms within these mapped zones.
@@ -121,7 +128,7 @@ const LocationsTab: React.FC<LocationsTabProps> = ({ paymentLink, onSelectProper
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {onSelectProperty && filteredProperties.map(prop => (
-            <div key={prop.id} className="bg-surface border border-border rounded-2xl overflow-hidden group hover:shadow-lg transition-all cursor-pointer" onClick={() => onSelectProperty(prop)}>
+            <div key={prop.id} className="glass-card border rounded-2xl overflow-hidden group hover:shadow-lg transition-all cursor-pointer" onClick={() => onSelectProperty(prop)}>
               <img src={prop.image} alt={prop.name} className="w-full h-48 object-cover group-hover:scale-105 transition-transform" />
               <div className="p-4">
                 <h4 className="font-bold text-lg text-ink">{prop.name}</h4>

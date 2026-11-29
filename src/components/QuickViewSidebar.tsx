@@ -32,13 +32,13 @@ const QuickViewSidebar: React.FC<QuickViewSidebarProps> = ({ show, setShow, rese
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShow(false)}
-            className="fixed inset-0 z-[90] bg-black/20 backdrop-blur-sm"
+            className="fixed inset-0 z-[90] glass-backdrop"
           />
           <motion.div 
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            className="fixed top-0 right-0 h-full w-full max-w-sm bg-surface z-[95] shadow-2xl border-l border-border p-8"
+            className="fixed top-0 right-0 h-full w-full max-w-sm glass-modal z-[95] border-l p-8"
           >
             <button 
               onClick={() => setShow(false)}

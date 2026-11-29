@@ -93,7 +93,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={() => setSelectedService(null)}
-        className="absolute inset-0 bg-ink/60 backdrop-blur-md"
+        className="absolute inset-0 glass-backdrop"
       />
       <motion.div 
         initial={{ opacity: 0, scale: 0.9, y: 20 }}
@@ -109,7 +109,7 @@ const ServiceModal: React.FC<ServiceModalProps> = ({
            boxShadow: { repeat: Infinity, duration: 1.5, ease: "easeInOut" }
         }}
         exit={{ opacity: 0, scale: 0.9, y: 20 }}
-        className="relative w-full max-w-lg bg-surface rounded-[48px] overflow-hidden shadow-2xl border border-border"
+        className="relative w-full max-w-lg glass-modal rounded-[48px] overflow-hidden border"
       >
         <div className="bg-pastel-pink p-12 flex flex-col items-center text-center gap-6">
           <div className="text-8xl drop-shadow-2xl animate-float">

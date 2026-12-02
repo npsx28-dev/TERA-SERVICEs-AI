@@ -2,53 +2,68 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-bg: #FAF7F8;
-  --color-surface: #FFFFFF;
-  --color-ink: #18141C;
-  --color-muted: #6E6273;
-  --color-accent: #E11D62;
-  --color-border: #ECE3E7;
+  --color-bg: #FBECEF;
+  --color-surface: #FFF8F9;
+  --color-surface-blush: #F7DCE3;
+  --color-ink: #2B1921;
+  --color-muted: #725360;
+  --color-accent: #E11D74;
+  --color-border: #ECC8D4;
   --color-success: #16A34A;
-  --color-pastel-pink: #FFE4EC;
-  --color-deep-pastel-pink: #E11D62;
+  --color-pastel-pink: #F9DFE6;
+  --color-deep-pastel-pink: #E11D74;
+  --color-tera-lavender: #C084FC;
+  --color-tera-sky: #22D3EE;
   --font-sans: 'Plus Jakarta Sans', 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {
-  --glass-nav-bg: rgba(255, 255, 255, 0.72);
-  --glass-card-bg: rgba(255, 255, 255, 0.68);
-  --glass-modal-bg: rgba(255, 255, 255, 0.82);
-  --glass-border: rgba(236, 227, 231, 0.75);
-  --glass-highlight: rgba(255, 255, 255, 0.85);
-  --glass-shadow: 0 8px 30px rgba(24, 20, 28, 0.06);
-  --glass-modal-shadow: 0 24px 64px rgba(24, 20, 28, 0.16);
+  --glass-nav-bg: rgba(251, 236, 239, 0.86);
+  --glass-card-bg: rgba(255, 248, 250, 0.84);
+  --glass-modal-bg: rgba(255, 248, 250, 0.94);
+  --glass-border: rgba(236, 200, 212, 0.92);
+  --glass-highlight: rgba(255, 255, 255, 0.95);
+  --glass-shadow: 0 12px 34px rgba(225, 29, 116, 0.07);
+  --glass-modal-shadow: 0 24px 64px rgba(43, 25, 33, 0.16);
 }
 
 .dark {
-  --color-bg: #0C0A0F;
-  --color-surface: #15121A;
-  --color-ink: #F7F4F9;
-  --color-muted: #A499AB;
-  --color-accent: #FB568C;
-  --color-border: #282230;
-  --color-pastel-pink: #2A1622;
-  --color-deep-pastel-pink: #FB568C;
-  --glass-nav-bg: rgba(21, 18, 26, 0.72);
-  --glass-card-bg: rgba(24, 20, 31, 0.68);
-  --glass-modal-bg: rgba(24, 20, 31, 0.82);
-  --glass-border: rgba(255, 255, 255, 0.11);
-  --glass-highlight: rgba(255, 255, 255, 0.06);
-  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
-  --glass-modal-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --color-bg: #0C0822;
+  --color-surface: #151038;
+  --color-surface-blush: #1D154B;
+  --color-ink: #F8F7FF;
+  --color-muted: #BEB4E8;
+  --color-accent: #FF2E93;
+  --color-border: rgba(192, 132, 252, 0.24);
+  --color-pastel-pink: #28174F;
+  --color-deep-pastel-pink: #FF2E93;
+  --glass-nav-bg: rgba(12, 8, 34, 0.84);
+  --glass-card-bg: rgba(21, 16, 56, 0.78);
+  --glass-modal-bg: rgba(21, 16, 56, 0.92);
+  --glass-border: rgba(192, 132, 252, 0.24);
+  --glass-highlight: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 12px 36px rgba(4, 2, 18, 0.55), 0 0 28px rgba(255, 46, 147, 0.08);
+  --glass-modal-shadow: 0 24px 64px rgba(4, 2, 18, 0.72), 0 0 36px rgba(34, 211, 238, 0.12);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 body {
   background-color: var(--color-bg);
   background-image:
-    radial-gradient(ellipse 75% 55% at 12% 0%, rgba(225, 29, 98, 0.08), transparent 65%),
-    radial-gradient(ellipse 65% 50% at 88% 12%, rgba(99, 102, 241, 0.06), transparent 60%),
-    radial-gradient(ellipse 60% 45% at 50% 100%, rgba(244, 114, 182, 0.06), transparent 65%);
+    radial-gradient(ellipse 75% 55% at 15% 0%, rgba(249, 218, 226, 0.92), transparent 65%),
+    radial-gradient(ellipse 65% 50% at 88% 8%, rgba(255, 46, 147, 0.09), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 78% 50%, rgba(34, 211, 238, 0.06), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 20% 90%, rgba(192, 132, 252, 0.08), transparent 65%);
   background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -59,9 +74,10 @@ body {
 
 .dark body {
   background-image:
-    radial-gradient(ellipse 75% 55% at 12% 0%, rgba(251, 86, 140, 0.12), transparent 65%),
-    radial-gradient(ellipse 65% 50% at 88% 12%, rgba(129, 140, 248, 0.09), transparent 60%),
-    radial-gradient(ellipse 60% 45% at 50% 100%, rgba(236, 72, 153, 0.08), transparent 65%);
+    radial-gradient(ellipse 70% 50% at 14% 4%, rgba(255, 46, 147, 0.16), transparent 62%),
+    radial-gradient(ellipse 65% 50% at 86% 10%, rgba(34, 211, 238, 0.14), transparent 60%),
+    radial-gradient(ellipse 60% 50% at 50% 45%, rgba(139, 92, 246, 0.18), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 22% 92%, rgba(255, 46, 147, 0.12), transparent 65%);
 }
 
 .glass-navbar {
@@ -89,7 +105,7 @@ body {
 }
 
 .glass-backdrop {
-  background-color: rgba(15, 12, 20, 0.45);
+  background-color: rgba(12, 8, 34, 0.62);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }

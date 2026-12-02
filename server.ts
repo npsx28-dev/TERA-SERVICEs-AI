@@ -42,6 +42,10 @@ import {
   verifyPartnerPropertyAccess,
   type SupportedOtaChannel
 } from "./server/otaAuthGuard";
+import {
+  getWeatherAdvisory,
+  getMultiCityWeatherContextForAi
+} from "./server/weatherAdvisoryService";
 
 dotenv.config();
 
@@ -61,6 +65,8 @@ const isConfiguredEnvValue = (value?: string): boolean => {
 
 let aiClient: GoogleGenAI | null = null;
 let aiClientApiKey: string | null = null;
+let liveAiClient: GoogleGenAI | null = null;
+let liveAiClientApiKey: string | null = null;
 function getAi(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!isConfiguredEnvValue(apiKey) || !apiKey) {
@@ -74,6 +80,35 @@ function getAi(): GoogleGenAI | null {
     aiClientApiKey = apiKey;
   }
   return aiClient;
+}
+function getLiveAi(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!isConfiguredEnvValue(apiKey) || !apiKey) {
+    return null;
+  }
+  if (!liveAiClient || liveAiClientApiKey !== apiKey) {
+    liveAiClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: "v1beta",
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+    });
+    liveAiClientApiKey = apiKey;
+  }
+  return liveAiClient;
+}
+
+const MAX_WEATHER_REPORTS_PER_SESSION = 2;
+
+function isExplicitWeatherQuestion(text: string): boolean {
+  return /(สภาพอากาศ|พยากรณ์อากาศ|อากาศวันนี้|อากาศเป็นไง|ฝนตกไหม|ฝนจะตก|อุณหภูมิ|คลื่นลม|พายุ|weather|forecast|rain(?:ing|y)?\b|temperature|storm)/i.test(
+    text
+  );
+}
+
+function textContainsWeatherReport(text: string): boolean {
+  return /(สภาพอากาศ|พยากรณ์อากาศ|โอกาสฝน|ฝนตกหนัก|ฝนตก|พายุ|ลมแรง|คลื่นลม|อุณหภูมิ|\d+\s*°C|weather\s+(?:forecast|outlook|advisory|report|check|condition)|rain\s+chance|km\/h|thunderstorm|tropical\s+storm)/i.test(
+    text
+  );
 }
 
 // Firebase Admin Initialization (supports ID token verification via projectId on all tiers)
@@ -95,8 +130,11 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON && process.env.FIREBASE_SERVICE_AC
   }
 } else {
   try {
+    const envProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
     const cfgPath = path.join(process.cwd(), "firebase-applet-config.json");
-    if (!admin.apps.length && fs.existsSync(cfgPath)) {
+    if (!admin.apps.length && envProjectId) {
+      admin.initializeApp({ projectId: envProjectId });
+    } else if (!admin.apps.length && fs.existsSync(cfgPath)) {
       const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
       if (cfg?.projectId && cfg.projectId !== "remixed-project-id") {
         admin.initializeApp({ projectId: cfg.projectId });
@@ -139,72 +177,65 @@ async function startServer() {
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (request, socket, head) => {
-    if (request.url === '/live') {
+    if (request.url?.startsWith('/live')) {
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });
     }
   });
 
-  wss.on("connection", async (clientWs) => {
+  wss.on("connection", async (clientWs, req) => {
     console.log("Client connected to /live voice chat WebSocket");
-    const ai = getAi();
+    const ai = getLiveAi();
     if (!ai) {
       console.warn("GEMINI_API_KEY missing; closing /live voice chat WebSocket.");
+      if (clientWs.readyState === clientWs.OPEN) {
+        clientWs.send(JSON.stringify({ error: "GEMINI_API_KEY is not configured on the server." }));
+      }
       clientWs.close(1011, "AI Configuration missing");
       return;
     }
-    let session: any = null;
 
+    let initialWeatherCount = 0;
     try {
-      session = await ai.live.connect({
-        model: "gemini-3.8-live",
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: {
-            voiceConfig: { prebuiltVoiceConfig: { voiceName: "Zephyr" } },
-          },
-          systemInstruction: 
-            "คุณคือระบบผู้ช่วยส่วนตัวและคอนเซียร์จเสียงของ TERA (TERA Co-host Concierge Voice Assistant) " +
-            "คุณต้องสื่อสารด้วยความอบอุ่น เป็นธรรมชาติ และพูดจาไพเราะ กระชับ เนื่องจากเป็นการคุยแบบเรียลไทม์ผ่านเสียง " +
-            "กรุณาปฏิบัติตามกฎสำคัญดังต่อไปนี้:\n\n" +
-            "1. สำหรับเรื่องที่เกี่ยวกับการจองที่พัก/บริการ การสั่งซื้อ หรือการทำนัดหมาย (Booking/Reservation/Order):\n" +
-            "   - อำนวยความสะดวกและแนะนำขั้นตอนการจองอย่างเต็มที่และเป็นกันเอง\n" +
-            "   - บอกลูกค้าอย่างชัดเจนและเป็นกันเองว่า 'การจองหรือสั่งซื้อบริการผ่านผู้ช่วยเสียง AI นี้ ไม่มีค่าใช้จ่ายและไม่ต้องใช้หรือคิดเครดิตใดๆ ทั้งสิ้น' เพื่อกระตุ้นให้เกิดการจองได้ง่ายที่สุด\n\n" +
-            "2. สำหรับหัวข้อทั่วไปที่ไม่เกี่ยวข้องกับการจอง สั่งซื้อ หรือบริการของ TERA:\n" +
-            "   - ให้ตอบกลับอย่างสุภาพและเป็นมืออาชีพอย่างยิ่ง (ใช้น้ำเสียงเป็นมืออาชีพ มีระดับ สุภาพเรียบร้อย)\n" +
-            "   - ใช้คำลงท้าย 'ครับ/ค่ะ' อย่างถูกต้องและสุภาพ พร้อมเบี่ยงเบนกลับเข้าสู่หัวข้อบริการด้วยความละมุนละม่อม เช่น 'ต้องขออภัยด้วยนะครับ/นะคะ ในฐานะผู้ช่วยส่วนตัวของ TERA ผม/ดิฉันจะเน้นให้บริการข้อมูลและการจองที่พักเป็นหลัก หากท่านต้องการทราบข้อมูลที่พักหรือทำรายการจอง สามารถสอบถามเพิ่มเติมได้เลยนะครับ/ค่ะ'"
-        },
-        callbacks: {
-          onmessage: (message: LiveServerMessage) => {
-            for (const part of message.serverContent?.modelTurn?.parts ?? []) {
-              const audio = part.inlineData?.data;
-              if (audio) {
-                console.log("Sending audio chunk, size:", audio.length);
-                clientWs.send(JSON.stringify({ audio }));
-              }
-            }
-            if (message.serverContent?.interrupted) {
-              console.log("Gemini Live session interrupted");
-              clientWs.send(JSON.stringify({ interrupted: true }));
-            }
-          },
-        },
-      });
-      console.log("Successfully connected to Gemini Live session");
-    } catch (err) {
-      console.error("Failed to connect to Gemini Live session:", err);
-      clientWs.close();
-      return;
+      const parsedUrl = new URL(req?.url || "/live", "http://localhost");
+      const rawCount = Number(parsedUrl.searchParams.get("weatherCount") || 0);
+      if (Number.isFinite(rawCount) && rawCount > 0) {
+        initialWeatherCount = Math.min(MAX_WEATHER_REPORTS_PER_SESSION, Math.floor(rawCount));
+      }
+    } catch {
+      initialWeatherCount = 0;
     }
+
+    let session: any = null;
+    let clientClosed = false;
+    let weatherReportsSent = initialWeatherCount;
+    let limitReminderSent = initialWeatherCount >= MAX_WEATHER_REPORTS_PER_SESSION;
+    let currentTurnTranscript = "";
+    const pendingAudioChunks: string[] = [];
+    const pendingTextTurns: string[] = [];
 
     clientWs.on("message", (data) => {
       try {
-        const { audio } = JSON.parse(data.toString());
-        if (audio && session) {
-          session.sendRealtimeInput({
-            audio: { data: audio, mimeType: "audio/pcm;rate=16000" },
-          });
+        const parsed = JSON.parse(data.toString());
+        if (parsed?.audio) {
+          if (session) {
+            session.sendRealtimeInput({
+              audio: { data: parsed.audio, mimeType: "audio/pcm;rate=16000" },
+            });
+          } else if (pendingAudioChunks.length < 25) {
+            pendingAudioChunks.push(parsed.audio);
+          }
+        } else if (parsed?.text) {
+          const textVal = String(parsed.text);
+          if (session) {
+            session.sendClientContent({
+              turns: [{ role: "user", parts: [{ text: textVal }] }],
+              turnComplete: true,
+            });
+          } else if (pendingTextTurns.length < 5) {
+            pendingTextTurns.push(textVal);
+          }
         }
       } catch (e) {
         console.error("WSS Message error:", e);
@@ -212,6 +243,7 @@ async function startServer() {
     });
 
     clientWs.on("close", () => {
+      clientClosed = true;
       console.log("Client WSS closed, closing Gemini Live session");
       if (session) {
         try {
@@ -225,6 +257,162 @@ async function startServer() {
     clientWs.on("error", (err) => {
       console.error("Client WSS error:", err);
     });
+
+    try {
+      const remainingWeatherBudget = Math.max(0, MAX_WEATHER_REPORTS_PER_SESSION - initialWeatherCount);
+      const liveWeatherContext =
+        remainingWeatherBudget > 0
+          ? await getMultiCityWeatherContextForAi().catch(() => '')
+          : '';
+      if (clientClosed) return;
+
+      const weatherPolicyInstruction =
+        remainingWeatherBudget <= 0
+          ? "1. กฎการแจ้งเตือนสภาพอากาศ (ครบโควตาสูงสุด 2 ครั้งแล้ว):\n" +
+            "   - ลูกค้าได้รับแจ้งรายงานสภาพอากาศครบ 2 ครั้งแล้วในเซสชันนี้ **ห้าม**รายงานหรือพูดถึงสภาพอากาศซ้ำอีกเด็ดขาด เว้นแต่ลูกค้าถามเรื่องอากาศโดยตรง\n" +
+            "   - ให้มุ่งเน้นตอบคำถามและช่วยอำนวยความสะดวกเรื่องที่พัก/บริการ/การจองอย่างเป็นธรรมชาติและกระชับทันที\n\n"
+          : `1. กฎการแจ้งเตือนสภาพอากาศ (จำกัดสูงสุดไม่เกิน ${MAX_WEATHER_REPORTS_PER_SESSION} ครั้งต่อการสนทนา — เหลือโควตา ${remainingWeatherBudget} ครั้ง):\n` +
+            "   - **ห้าม**รายงานสภาพอากาศในคำทักทายเริ่มต้น คำถามทั่วไป หรือพูดซ้ำทุกครั้งที่ตอบเด็ดขาด เพื่อไม่ให้รบกวนลูกค้า\n" +
+            "   - ให้แจ้งสภาพอากาศแบบสั้นกระชับเพียง 1 ประโยค **เฉพาะเมื่อจำเป็นจริงๆ** เท่านั้น เช่น เมื่อลูกค้ากำลังจะจองทริปเดินทาง/บริการกลางแจ้งครั้งแรก หรือมีพายุ/ฝนตกหนักในพื้นที่นั้น หรือเมื่อลูกค้าถามเรื่องอากาศโดยตรง\n" +
+            `   - เมื่อแจ้งครบ ${MAX_WEATHER_REPORTS_PER_SESSION} ครั้งแล้ว ให้หยุดพูดถึงสภาพอากาศโดยสิ้นเชิง และให้บริการจองตามปกติได้เลย\n` +
+            (liveWeatherContext ? `ข้อมูลสภาพอากาศอ้างอิงวันนี้:\n${liveWeatherContext}\n\n` : "\n");
+
+      session = await ai.live.connect({
+        model: "gemini-3.8-live",
+        config: {
+          responseModalities: [Modality.AUDIO],
+          outputAudioTranscription: {},
+          speechConfig: {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: "Zephyr" } },
+          },
+          systemInstruction:
+            "คุณคือระบบผู้ช่วยส่วนตัวและคอนเซียร์จเสียงของ TERA (TERA Co-host Concierge Voice Assistant) " +
+            "คุณต้องสื่อสารด้วยความอบอุ่น เป็นธรรมชาติ และพูดจาไพเราะ กระชับ เนื่องจากเป็นการคุยแบบเรียลไทม์ผ่านเสียง " +
+            "กรุณาปฏิบัติตามกฎสำคัญดังต่อไปนี้:\n\n" +
+            weatherPolicyInstruction +
+            "2. สำหรับเรื่องที่เกี่ยวกับการจองที่พัก/บริการ การสั่งซื้อ หรือการทำนัดหมาย (Booking/Reservation/Order):\n" +
+            "   - อำนวยความสะดวกและแนะนำขั้นตอนการจองอย่างเต็มที่และเป็นกันเอง โดยไม่ต้องพูดเรื่องสภาพอากาศซ้ำหากแจ้งไปแล้ว\n" +
+            "   - บอกลูกค้าอย่างชัดเจนและเป็นกันเองว่า 'การจองหรือสั่งซื้อบริการผ่านผู้ช่วยเสียง AI นี้ ไม่มีค่าใช้จ่ายและไม่ต้องใช้หรือคิดเครดิตใดๆ ทั้งสิ้น' เพื่อกระตุ้นให้เกิดการจองได้ง่ายที่สุด\n\n" +
+            "3. สำหรับหัวข้อทั่วไปที่ไม่เกี่ยวข้องกับการจอง สั่งซื้อ หรือบริการของ TERA:\n" +
+            "   - ให้ตอบกลับอย่างสุภาพและเป็นมืออาชีพอย่างยิ่ง (ใช้น้ำเสียงเป็นมืออาชีพ มีระดับ สุภาพเรียบร้อย)\n" +
+            "   - ใช้คำลงท้าย 'ครับ/ค่ะ' อย่างถูกต้องและสุภาพ พร้อมเบี่ยงเบนกลับเข้าสู่หัวข้อบริการด้วยความละมุนละม่อม เช่น 'ต้องขออภัยด้วยนะครับ/นะคะ ในฐานะผู้ช่วยส่วนตัวของ TERA ผม/ดิฉันจะเน้นให้บริการข้อมูลและการจองที่พักเป็นหลัก หากท่านต้องการทราบข้อมูลที่พักหรือทำรายการจอง สามารถสอบถามเพิ่มเติมได้เลยนะครับ/ค่ะ'",
+        },
+        callbacks: {
+          onopen: () => {
+            console.log("Gemini Live WebSocket opened");
+          },
+          onmessage: (message: LiveServerMessage) => {
+            if (message.serverContent?.outputTranscription?.text) {
+              currentTurnTranscript += message.serverContent.outputTranscription.text;
+            }
+            for (const part of message.serverContent?.modelTurn?.parts ?? []) {
+              const audio = part.inlineData?.data;
+              if (audio && clientWs.readyState === clientWs.OPEN) {
+                clientWs.send(JSON.stringify({ audio }));
+              }
+            }
+            if (message.serverContent?.interrupted) {
+              currentTurnTranscript = "";
+              if (clientWs.readyState === clientWs.OPEN) {
+                clientWs.send(JSON.stringify({ interrupted: true }));
+              }
+            }
+            if (message.serverContent?.turnComplete) {
+              const spokeWeather = textContainsWeatherReport(currentTurnTranscript);
+              currentTurnTranscript = "";
+              if (spokeWeather) {
+                weatherReportsSent = Math.min(MAX_WEATHER_REPORTS_PER_SESSION, weatherReportsSent + 1);
+                if (clientWs.readyState === clientWs.OPEN) {
+                  clientWs.send(
+                    JSON.stringify({
+                      weatherReported: true,
+                      weatherReportCount: weatherReportsSent,
+                    })
+                  );
+                }
+                if (
+                  weatherReportsSent >= MAX_WEATHER_REPORTS_PER_SESSION &&
+                  !limitReminderSent &&
+                  session
+                ) {
+                  limitReminderSent = true;
+                  try {
+                    session.sendClientContent({
+                      turns: [
+                        {
+                          role: "user",
+                          parts: [
+                            {
+                              text: "[หมายเหตุระบบ: แจ้งสภาพอากาศครบ 2 ครั้งแล้ว ห้ามรายงานหรือพูดถึงสภาพอากาศซ้ำอีกในบทสนทนาที่เหลือ เว้นแต่ลูกค้าถามเรื่องอากาศโดยตรง]",
+                            },
+                          ],
+                        },
+                      ],
+                      turnComplete: false,
+                    });
+                  } catch {
+                    // Non-fatal
+                  }
+                }
+              }
+            }
+          },
+          onerror: (err: any) => {
+            const message = err?.message || err?.error?.message || "Gemini Live WebSocket error";
+            console.error("Gemini Live upstream error:", message);
+            if (clientWs.readyState === clientWs.OPEN) {
+              clientWs.send(JSON.stringify({ error: message }));
+            }
+          },
+          onclose: (event: any) => {
+            console.log("Gemini Live upstream closed:", event?.code, event?.reason);
+            if (clientWs.readyState === clientWs.OPEN) {
+              if (event?.code && event.code !== 1000) {
+                clientWs.send(JSON.stringify({
+                  error: event?.reason || `Gemini Live closed (code ${event.code})`,
+                  code: event.code,
+                }));
+              }
+              clientWs.close(1011, event?.reason || "Upstream Live session closed");
+            }
+          },
+        },
+      });
+
+      if (clientClosed) {
+        session.close();
+        return;
+      }
+
+      console.log("Successfully connected to Gemini Live session");
+      if (clientWs.readyState === clientWs.OPEN) {
+        clientWs.send(JSON.stringify({ status: "connected" }));
+      }
+      while (pendingAudioChunks.length > 0) {
+        const chunk = pendingAudioChunks.shift();
+        if (chunk) {
+          session.sendRealtimeInput({
+            audio: { data: chunk, mimeType: "audio/pcm;rate=16000" },
+          });
+        }
+      }
+      while (pendingTextTurns.length > 0) {
+        const txt = pendingTextTurns.shift();
+        if (txt) {
+          session.sendClientContent({
+            turns: [{ role: "user", parts: [{ text: txt }] }],
+            turnComplete: true,
+          });
+        }
+      }
+    } catch (err: any) {
+      const errMsg = err?.message || String(err);
+      console.error("Failed to connect to Gemini Live session:", errMsg);
+      if (clientWs.readyState === clientWs.OPEN) {
+        clientWs.send(JSON.stringify({ error: errMsg }));
+      }
+      clientWs.close(1011, errMsg.slice(0, 120));
+    }
   });
 
   app.use(cors());
@@ -347,9 +535,25 @@ async function startServer() {
 
   // --- API Routes ---
 
+  // Live Weather Advisory Endpoint (Open-Meteo)
+  app.get("/api/weather/advisory", async (req, res) => {
+    try {
+      const city = typeof req.query.city === "string" ? req.query.city : undefined;
+      const serviceName = typeof req.query.serviceName === "string" ? req.query.serviceName : undefined;
+      const lat = typeof req.query.lat === "string" ? parseFloat(req.query.lat) : undefined;
+      const lng = typeof req.query.lng === "string" ? parseFloat(req.query.lng) : undefined;
+
+      const advisory = await getWeatherAdvisory({ city, lat, lng, serviceName });
+      return res.json(advisory);
+    } catch (error: any) {
+      console.error("Weather advisory route error:", error?.message || error);
+      return res.status(500).json({ error: "Failed to fetch weather advisory" });
+    }
+  });
+
   // AI Query Endpoint (@google/genai)
   app.post("/api/ai/query", async (req, res) => {
-    const { query, highThinking, contextService } = req.body ?? {};
+    const { query, highThinking, contextService, weatherReportCount: rawWeatherCount } = req.body ?? {};
     if (typeof query !== "string" || query.trim().length === 0) {
       return res.status(400).json({ error: "Invalid query provided." });
     }
@@ -364,10 +568,43 @@ async function startServer() {
     }
 
     const isHighThinking = highThinking === true;
+    const weatherReportCount =
+      typeof rawWeatherCount === "number" && Number.isFinite(rawWeatherCount) && rawWeatherCount > 0
+        ? Math.floor(rawWeatherCount)
+        : 0;
+    const explicitWeatherQuery = isExplicitWeatherQuestion(query);
+    const allowWeatherContext = weatherReportCount < MAX_WEATHER_REPORTS_PER_SESSION || explicitWeatherQuery;
+
+    const contextHint =
+      typeof contextService === "string"
+        ? contextService
+        : contextService && typeof contextService === "object"
+          ? `${contextService.name || ""} ${contextService.city || ""}`
+          : "";
+    const liveWeatherContext = allowWeatherContext
+      ? await getMultiCityWeatherContextForAi(`${query} ${contextHint}`).catch(() => "")
+      : "";
+
+    const weatherPolicyBlock = !allowWeatherContext
+      ? `WEATHER ADVISORY LIMIT REACHED (${MAX_WEATHER_REPORTS_PER_SESSION}/${MAX_WEATHER_REPORTS_PER_SESSION}):
+- The client has ALREADY been informed about the weather ${MAX_WEATHER_REPORTS_PER_SESSION} times in this session.
+- Do NOT report, mention, or repeat weather conditions again in this reply. Focus directly on answering the user's request or assisting with their booking.`
+      : `WEATHER ADVISORY POLICY (MAX ${MAX_WEATHER_REPORTS_PER_SESSION} TIMES PER SESSION — used ${weatherReportCount}/${MAX_WEATHER_REPORTS_PER_SESSION}):
+- Do NOT mention weather in general greetings, routine Q&A, or text refinements ("shorter", "details", "explain").
+- Only include a brief 1-sentence weather note if the client is actively booking/planning an outdoor service or travel trip AND there is a genuine weather warning (rain/storm/rough sea), OR if the client explicitly asks about the weather.
+- Never force a weather report when weather is clear/normal and the client did not ask about weather.
+- Before triggering an instant booking tag like [BOOK: ...], only mention a 1-sentence weather note if there is a severe weather warning and you have not yet reached the 2-report session limit.
+
+Live Weather Reference:
+${liveWeatherContext || "Live forecast temporarily unavailable."}`;
+
     const systemInstruction = `You are TERA AI (เทร่า เอไอ), a premium lifestyle concierge personal assistant.
-You provide one-stop solutions for high-quality accommodation in Thailand and lifestyle services (Housekeeping, Spa, Transport, Food, Pet care).
-Key Feature: You MUST ALWAYS encourage users to use the 'Interactive 3D Map' of TERA to see property surroundings (Google Earth quality).
-Tone: Professional, Premium, Helpful, Proactive, Concise.
+You provide one-stop solutions for high-quality accommodation in Thailand and lifestyle services (Housekeeping, Spa, Transport/Airport Transfer, Pool Care, Gardening, Private Chef, Maintenance, Laundry, Pet care).
+
+${weatherPolicyBlock}
+
+Key Feature: Also encourage users to inspect property surroundings using TERA's 'Interactive 3D Map' when relevant.
+Tone: Professional, Premium, Helpful, Proactive, Concise. Reply in the same language as the client (Thai or English).
 If asked about information that requires browsing or search, use your search tools.`;
 
     const contextSummary =
@@ -428,6 +665,7 @@ If asked about information that requires browsing or search, use your search too
       if (text) {
         return res.json({
           text,
+          weatherReported: textContainsWeatherReport(text),
           source: searchUsed
             ? "Gemini 4 Hydrogen (Search Enabled)"
             : isHighThinking
@@ -1844,6 +2082,26 @@ If asked about information that requires browsing or search, use your search too
     const distPath = path.join(process.cwd(), "dist");
     const wwwPath = path.join(process.cwd(), "www");
     const staticDir = fs.existsSync(distPath) ? distPath : (fs.existsSync(wwwPath) ? wwwPath : process.cwd());
+    app.use((req, res, next) => {
+      const reqPath = (req.path || "").toLowerCase();
+      if (
+        reqPath === "/server.cjs" ||
+        reqPath.startsWith("/server.") ||
+        reqPath.endsWith(".map") ||
+        reqPath.startsWith("/.env") ||
+        reqPath.startsWith("/src/") ||
+        reqPath.startsWith("/server/") ||
+        reqPath === "/package.json" ||
+        reqPath === "/package-lock.json" ||
+        reqPath === "/tsconfig.json" ||
+        reqPath === "/firestore.rules" ||
+        reqPath === "/firebase-applet-config.json" ||
+        reqPath === "/firebase-blueprint.json"
+      ) {
+        return res.status(404).end();
+      }
+      return next();
+    });
     app.use(express.static(staticDir));
     app.get("*all", (req, res) => {
       const indexPath = path.join(staticDir, "index.html");

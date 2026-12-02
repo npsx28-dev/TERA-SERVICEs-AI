@@ -11,22 +11,47 @@ import {
 } from 'firebase/auth';
 import { getFirestore, collection, addDoc, getDocs, query, where, onSnapshot, doc, getDoc, getDocFromServer, setDoc, serverTimestamp } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
-import firebaseConfigJson from '../firebase-applet-config.json';
-
-// Your web app's Firebase configuration
-const firebaseConfig = {
-  apiKey: firebaseConfigJson.apiKey,
-  authDomain: firebaseConfigJson.authDomain,
-  projectId: firebaseConfigJson.projectId,
-  storageBucket: firebaseConfigJson.storageBucket,
-  messagingSenderId: firebaseConfigJson.messagingSenderId,
-  appId: firebaseConfigJson.appId
+const configModules = import.meta.glob('../firebase-applet-config.json', { eager: true }) as Record<
+  string,
+  { default?: Record<string, string> } & Record<string, string>
+>;
+const loadedFileConfig = Object.values(configModules)[0];
+const firebaseConfigJson = (loadedFileConfig?.default ?? loadedFileConfig ?? {}) as {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId?: string;
+  firestoreDatabaseId?: string;
 };
 
-// Initialize Firebase App defensively
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+const viteEnv = ((import.meta as any).env ?? {}) as Record<string, string | undefined>;
+const firebaseConfig = {
+  apiKey: viteEnv.VITE_FIREBASE_API_KEY || firebaseConfigJson.apiKey || '',
+  authDomain: viteEnv.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfigJson.authDomain || '',
+  projectId: viteEnv.VITE_FIREBASE_PROJECT_ID || firebaseConfigJson.projectId || '',
+  storageBucket: viteEnv.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfigJson.storageBucket || '',
+  messagingSenderId: viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfigJson.messagingSenderId || '',
+  appId: viteEnv.VITE_FIREBASE_APP_ID || firebaseConfigJson.appId || '',
+};
+
+const firestoreDatabaseId =
+  viteEnv.VITE_FIREBASE_DATABASE_ID || firebaseConfigJson.firestoreDatabaseId || '';
+
+const hasFirebaseConfig = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
+);
+
+// Initialize Firebase App defensively only when configuration is present
+const app = hasFirebaseConfig
+  ? getApps().length === 0
+    ? initializeApp(firebaseConfig)
+    : getApp()
+  : null;
 
 function initAuth() {
+  if (!app) return null as any;
   try {
     return getAuth(app);
   } catch (err) {
@@ -51,10 +76,11 @@ function initAuth() {
 export const auth = initAuth();
 
 function initFirestore() {
+  if (!app) return null as any;
   try {
-    if (firebaseConfigJson.firestoreDatabaseId && firebaseConfigJson.firestoreDatabaseId !== '(default)') {
+    if (firestoreDatabaseId && firestoreDatabaseId !== '(default)') {
       try {
-        return getFirestore(app, firebaseConfigJson.firestoreDatabaseId);
+        return getFirestore(app, firestoreDatabaseId);
       } catch (err) {
         console.warn('Failed to get named Firestore instance, trying default:', err);
         return getFirestore(app);
@@ -84,12 +110,12 @@ async function testConnection() {
     }
   }
 }
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && db) {
   testConnection();
 }
 
 export const getMessagingPromise = async () => {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || !app) return null;
   try {
     const supported = await isSupported().catch(() => false);
     if (!supported) {
@@ -105,13 +131,18 @@ export const getMessagingPromise = async () => {
 // Backwards-compatible exported messaging object (lazy/safe)
 export const messaging = null;
 
-export const googleProvider = new GoogleAuthProvider();
-export const facebookProvider = new FacebookAuthProvider();
+export const googleProvider = hasFirebaseConfig ? new GoogleAuthProvider() : (null as any);
+export const facebookProvider = hasFirebaseConfig ? new FacebookAuthProvider() : (null as any);
 
 // Push Notifications Helpers
 export async function requestNotificationPermission() {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    console.warn('Notifications not supported');
+  if (typeof window === 'undefined' || !('Notification' in window) || !hasFirebaseConfig) {
+    return null;
+  }
+
+  const vapidKey = viteEnv.VITE_FIREBASE_VAPID_KEY;
+  if (!vapidKey) {
+    console.warn('Push notifications disabled: VITE_FIREBASE_VAPID_KEY is not configured.');
     return null;
   }
 
@@ -124,11 +155,27 @@ export async function requestNotificationPermission() {
 
     const permission = await Notification.requestPermission();
     if (permission === 'granted') {
-      const token = await getToken(msg, { 
-        vapidKey: 'BMTx7_K5v7v7zX6vG8_6Z9-v5G8Z6Z-v5G8Z6Z-v5G8Z6Z-v5G8Z6Z' // Replace with your real VAPID key if needed
+      let serviceWorkerRegistration: ServiceWorkerRegistration | undefined;
+      if ('serviceWorker' in navigator) {
+        const swParams = new URLSearchParams({
+          apiKey: firebaseConfig.apiKey,
+          authDomain: firebaseConfig.authDomain,
+          projectId: firebaseConfig.projectId,
+          storageBucket: firebaseConfig.storageBucket,
+          messagingSenderId: firebaseConfig.messagingSenderId,
+          appId: firebaseConfig.appId,
+        });
+        serviceWorkerRegistration = await navigator.serviceWorker
+          .register(`/firebase-messaging-sw.js?${swParams.toString()}`)
+          .catch(() => undefined);
+      }
+
+      const token = await getToken(msg, {
+        vapidKey,
+        ...(serviceWorkerRegistration ? { serviceWorkerRegistration } : {}),
       });
-      
-      if (token && auth?.currentUser) {
+
+      if (token && auth?.currentUser && db) {
         // Store token in Firestore for this user
         const tokenRef = doc(db, 'fcmTokens', token);
         await setDoc(tokenRef, {

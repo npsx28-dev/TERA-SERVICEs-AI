@@ -89,7 +89,7 @@ const AiVoiceWidget: React.FC<AiVoiceWidgetProps> = ({
                 : { scale: [1, 1.03, 1] }
             }
             transition={{ repeat: Infinity, duration: activeSpeaking ? 0.7 : 3, ease: 'easeInOut' }}
-            className={`w-10 h-10 rounded-full bg-[radial-gradient(ellipse_at_30%_25%,_rgba(255,255,255,1)_0%,_rgba(248,245,252,0.98)_40%,_rgba(255,220,235,0.92)_100%)] border-2 flex flex-col items-center justify-center shadow-sm ${
+            className={`w-10 h-10 rounded-full bg-[radial-gradient(ellipse_at_30%_25%,_rgba(255,255,255,1)_0%,_rgba(239,246,255,0.98)_45%,_rgba(243,232,255,0.92)_100%)] border-2 flex flex-col items-center justify-center shadow-sm ${
               activeSpeaking ? 'border-rose-500 ring-2 ring-rose-500/25' : 'border-accent ring-2 ring-accent/15'
             }`}
           >
@@ -105,7 +105,7 @@ const AiVoiceWidget: React.FC<AiVoiceWidgetProps> = ({
           <motion.div
             animate={activeSpeaking ? { scale: [1, 1.1 + (volume / 100) * 0.15, 1] } : { scale: [1, 1.03, 1] }}
             transition={{ repeat: Infinity, duration: activeSpeaking ? 0.7 : 3, ease: 'easeInOut' }}
-            className="w-10 h-10 rounded-full bg-gradient-to-br from-accent via-pink-500 to-rose-400 border-2 border-white/80 flex items-center justify-center shadow-sm text-white"
+            className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-600 via-indigo-500 to-pink-500 border-2 border-white/80 flex items-center justify-center shadow-sm text-white"
           >
             <AudioWaveform size={17} />
           </motion.div>

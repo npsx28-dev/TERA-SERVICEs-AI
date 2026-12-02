@@ -185,7 +185,7 @@ export async function savePartnerConnection(
   try {
     const existingSnap = await getDoc(docRef);
     if (existingSnap.exists()) {
-      const updatePayload = { ...baseFields, updatedAt: serverTimestamp() };
+      const updatePayload: Record<string, unknown> = { ...baseFields, updatedAt: serverTimestamp() };
       delete updatePayload.partnerId; // Keep immutable field untouched in updateDoc
       await updateDoc(docRef, updatePayload);
     } else {

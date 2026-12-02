@@ -28,7 +28,7 @@ const PoliciesModal: React.FC<PoliciesModalProps> = ({ isOpen, onClose }) => {
                 <Shield size={20} />
               </div>
               <div>
-                <h2 className="text-xl font-black text-ink">TERA SERVICES AI</h2>
+                <h2 className="text-xl font-black text-ink">TERA SERVICEs AI</h2>
                 <p className="text-[10px] text-muted uppercase font-black tracking-widest">Ecosystem Policies & Terms of Service</p>
               </div>
             </div>
@@ -147,7 +147,7 @@ const PoliciesModal: React.FC<PoliciesModalProps> = ({ isOpen, onClose }) => {
                         Smart Multi-Party Split (ระบบแบ่งเงินอัตโนมัติ)
                       </h4>
                       <p className="text-xs text-muted">
-                        All transactions on the TERA SERVICES platform are secured with smart blockchain-inspired financial logic:
+                        All transactions on the TERA SERVICEs AI platform are secured with smart blockchain-inspired financial logic:
                       </p>
                       <div className="grid grid-cols-3 gap-3 my-2 text-center">
                         <div className="bg-surface p-2 border border-border rounded-lg">

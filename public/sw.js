@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tera-ai-cache-v1';
+const CACHE_NAME = 'tera-ai-cache-v2';
 
 // Static App Shell assets to pre-cache
 const STATIC_ASSETS = [
@@ -43,9 +43,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Skip API routes, Firebase Firestore, and real-time streams from caching
+  // Skip API routes, Vite dev modules, WebSockets, and Firebase requests from caching
   if (
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/live') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
     url.hostname.includes('firestore.googleapis.com') ||
     url.hostname.includes('identitytoolkit') ||
     url.hostname.includes('google')

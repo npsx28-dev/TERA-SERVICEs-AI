@@ -242,9 +242,9 @@ export const GooglePropertyMap: React.FC<GooglePropertyMapProps> = ({
             <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-400/30 text-amber-400 flex items-center justify-center mb-3">
               <AlertTriangle size={22} />
             </div>
-            <h4 className="text-base font-extrabold mb-1">Google Maps API Key Required</h4>
+            <h4 className="text-base font-extrabold mb-1">Interactive Map Unavailable</h4>
             <p className="text-xs text-slate-400 max-w-md mb-4">
-              Interactive map tiles require a valid <code className="text-pink-300">GOOGLE_MAPS_API_KEY</code> or <code className="text-pink-300">VITE_GOOGLE_MAPS_API_KEY</code> environment variable. You can still open any property location directly in Google Maps below:
+              Interactive map tiles are currently unavailable in this view. You can still open any property location directly in Google Maps below:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-xl text-left">
               {displayedProperties.map((property) => (

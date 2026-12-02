@@ -55,3 +55,36 @@ export interface BookingReservation {
   category?: string;
   notes?: string;
 }
+
+export type WeatherSeverity = 'good' | 'caution' | 'warning';
+
+export interface WeatherForecastDay {
+  date: string;
+  dayLabel: string;
+  tempMaxC: number;
+  tempMinC: number;
+  rainChancePct: number;
+  rainMm: number;
+  windMaxKmh: number;
+  weatherCode: number;
+  conditionLabel: string;
+}
+
+export interface WeatherAdvisory {
+  city: string;
+  severity: WeatherSeverity;
+  conditionLabel: string;
+  temperatureC: number;
+  rainChancePct: number;
+  windKmh: number;
+  headlineTh: string;
+  headlineEn: string;
+  adviceTh: string;
+  adviceEn: string;
+  serviceImpactTh?: string;
+  serviceImpactEn?: string;
+  forecastDays: WeatherForecastDay[];
+  fetchedAt: string;
+  source: 'open-meteo' | 'fallback';
+}
+

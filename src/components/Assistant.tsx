@@ -65,13 +65,15 @@ const Assistant: React.FC<AssistantProps> = ({
           <span aria-hidden="true">·</span>
           <span>ผู้ช่วย AI ส่วนตัวและระบบจองอัจฉริยะ</span>
         </div>
-        <h1
-          className="text-3xl sm:text-5xl font-extrabold tracking-tight text-ink leading-[1.12]"
+        <h2
+          className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ink leading-[1.15]"
           style={{ textWrap: 'balance' } as React.CSSProperties}
         >
           Lifestyle Services,{' '}
-          <span className="text-accent">Simplified.</span>
-        </h1>
+          <span className="bg-gradient-to-r from-[#E11D74] via-[#A855F7] to-[#0891B2] dark:from-[#FF2E93] dark:via-[#C084FC] dark:to-[#22D3EE] bg-clip-text text-transparent">
+            Simplified.
+          </span>
+        </h2>
         <p className="text-sm sm:text-base text-muted leading-relaxed max-w-2xl">
           พิมพ์สอบถามหรือแตะเพื่อสนทนาด้วยเสียงแบบเรียลไทม์ ให้ TERA AI ช่วยค้นหาที่พัก จองแม่บ้าน รถรับส่ง และวางแผนไลฟ์สไตล์ครบจบในที่เดียว
         </p>
@@ -79,7 +81,7 @@ const Assistant: React.FC<AssistantProps> = ({
 
       {/* Interactive Text Prompt Bar */}
       <form onSubmit={handleFormSubmit} className="space-y-3">
-        <div className="flex items-center gap-2 glass-card border focus-within:border-accent rounded-2xl p-2 transition-colors">
+        <div className="flex items-center gap-2 glass-card border focus-within:border-[#E11D74] dark:focus-within:border-[#22D3EE] rounded-2xl p-2 transition-colors">
           <input
             type="text"
             value={promptInput}
@@ -91,7 +93,7 @@ const Assistant: React.FC<AssistantProps> = ({
           <button
             type="submit"
             disabled={!promptInput.trim() || isProcessing || !onSubmitQuery}
-            className="px-4 py-2.5 bg-accent hover:opacity-90 disabled:opacity-45 text-white text-xs sm:text-sm font-semibold rounded-xl transition-opacity flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-5 py-2.5 bg-gradient-to-r from-[#E11D74] via-[#FF2E93] to-[#9333EA] hover:opacity-95 disabled:opacity-45 text-white text-xs sm:text-sm font-semibold rounded-full transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-sm shadow-pink-500/20"
           >
             <Send size={15} />
             <span>{isProcessing ? 'กำลังคิด...' : 'ส่งคำถาม'}</span>

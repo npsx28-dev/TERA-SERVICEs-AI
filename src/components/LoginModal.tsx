@@ -204,10 +204,10 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, role, onLoginS
           {/* Header */}
           <div className="flex justify-between items-start">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl overflow-hidden bg-[#fae4e7] border border-pink-200/60 p-1 flex items-center justify-center shrink-0 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl overflow-hidden bg-[#FCE7F3] border border-pink-200/60 p-1 flex items-center justify-center shrink-0 shadow-sm">
                 <img
                   src="/assets/aistudio/LOgo________13f1ca64.png"
-                  alt="TERA SERVICES AI"
+                  alt="TERA SERVICEs AI"
                   className="w-full h-full object-contain"
                 />
               </div>

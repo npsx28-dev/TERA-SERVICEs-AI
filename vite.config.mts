@@ -23,6 +23,7 @@ export default defineConfig(({mode}) => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
+      sourcemap: false,
     },
     define: {
       'process.env.GOOGLE_MAPS_API_KEY': JSON.stringify(process.env.GOOGLE_MAPS_API_KEY || env.GOOGLE_MAPS_API_KEY || ''),
@@ -43,6 +44,12 @@ export default defineConfig(({mode}) => {
         'react-dom/client',
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
+        'motion/react',
+        'lucide-react',
+        '@vis.gl/react-google-maps',
+        'recharts',
+        'react-i18next',
+        'qrcode.react',
       ],
     },
     server: {

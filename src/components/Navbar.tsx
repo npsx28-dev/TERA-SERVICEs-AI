@@ -1,23 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  MessageSquare,
-  LayoutDashboard,
-  ShoppingBag,
-  Calendar,
-  Globe,
-  Users,
-  Briefcase,
-  Crown,
-  Share2,
-  Smartphone,
   User,
   Sun,
   Moon,
   LogOut,
+  Menu,
+  X,
+  ArrowRight,
 } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './LanguageSwitcher';
-import teraLogo from '../assets/images/tera_services_ai_logo.png';
 
 interface NavbarProps {
   activeTab: string;
@@ -35,141 +26,83 @@ interface NavbarProps {
   onSimulateSMS?: () => void;
   smsCount?: number;
   onOpenSplash?: () => void;
+  onNavigateSection?: (sectionId: string, targetTab?: string, targetRole?: 'customer' | 'partner' | 'provider') => void;
 }
 
+const NAV_LINKS = [
+  { id: 'platform', label: 'AI Platform', sectionId: 'platform' },
+  { id: 'solutions', label: 'Solutions', sectionId: 'workspace' },
+  { id: 'products', label: 'Products', sectionId: 'capabilities' },
+  { id: 'resources', label: 'Resources', sectionId: 'ecosystem' },
+  { id: 'enterprise', label: 'Enterprise', sectionId: 'cta' },
+];
+
 const Navbar: React.FC<NavbarProps> = ({
-  activeTab,
-  setActiveTab,
   theme,
   setTheme,
   user,
   logout,
-  role,
   onLoginClick,
-  onOpenSubscription,
-  onOpenCustomerShare,
-  isCustomerOnly = false,
-  onSimulateSMS,
-  smsCount = 0,
-  onOpenSplash,
+  onNavigateSection,
 }) => {
-  const { t } = useTranslation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const getTabsForRole = () => {
-    switch (role) {
-      case 'partner':
-        return [
-          { id: 'partner', label: 'พาร์ทเนอร์', icon: Users },
-          { id: 'calendar', label: 'ปฏิทิน & OTA', icon: Calendar },
-          { id: 'dashboard', label: 'วิเคราะห์รายได้', icon: LayoutDashboard },
-          { id: 'profile', label: 'โปรไฟล์', icon: User },
-        ];
-      case 'provider':
-        return [
-          { id: 'provider', label: 'กระดานรับงาน', icon: Briefcase },
-          { id: 'dashboard', label: 'ภาพรวมระบบ', icon: LayoutDashboard },
-          { id: 'profile', label: 'โปรไฟล์', icon: User },
-        ];
-      case 'customer':
-      default:
-        return [
-          { id: 'assistant', label: 'AI ผู้ช่วย', icon: MessageSquare },
-          { id: 'marketplace', label: 'บริการ & ที่พัก', icon: ShoppingBag },
-          { id: 'locations', label: t('nav.locations') || 'แผนที่', icon: Globe },
-          { id: 'dashboard', label: t('nav.dashboard') || 'การจองของฉัน', icon: LayoutDashboard },
-          { id: 'profile', label: 'โปรไฟล์', icon: User },
-        ];
+  const handleLinkClick = (sectionId: string) => {
+    setMobileMenuOpen(false);
+    if (onNavigateSection) {
+      onNavigateSection(sectionId);
+      return;
     }
+    const el = document.getElementById(sectionId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const tabs = getTabsForRole();
+  const handleGetStarted = () => {
+    setMobileMenuOpen(false);
+    if (onNavigateSection) {
+      onNavigateSection('workspace', 'assistant', 'customer');
+      return;
+    }
+    const el = document.getElementById('workspace');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
-    <header className="w-full border-b sticky top-0 z-30 glass-navbar">
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
-        {/* Zone 1: Brand Wordmark */}
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenSplash}
-            className="w-9 h-9 rounded-xl overflow-hidden bg-pastel-pink/70 border border-border flex items-center justify-center p-0.5 hover:scale-105 transition-transform cursor-pointer shrink-0"
-            title="ดูข้อมูลเปิดตัว TERA SERVICES AI"
-          >
-            <img
-              src={teraLogo}
-              alt="TERA SERVICES AI"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-contain"
-            />
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setActiveTab(role === 'partner' ? 'partner' : role === 'provider' ? 'provider' : 'assistant')
-            }
-            className="text-base sm:text-lg font-extrabold tracking-tight text-ink whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            TERA SERVICES
-          </button>
-        </div>
+    <header className="w-full border-b border-border/90 sticky top-0 z-40 glass-navbar">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-6">
+        {/* Left: TERA SERVICEs AI Logo */}
+        <a
+          href="#hero-top"
+          onClick={(e) => {
+            e.preventDefault();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="flex items-center gap-2.5 whitespace-nowrap shrink-0 group focus-visible:outline-2 focus-visible:outline-accent rounded-lg"
+        >
+          <span className="text-base sm:text-lg font-extrabold tracking-tight text-ink">
+            TERA SERVICEs AI
+          </span>
+        </a>
 
-        {/* Zone 2: Clean Single-Line Navigation Links */}
+        {/* Center: Clean Typography Navigation */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden md:flex items-center gap-4 lg:gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="hidden lg:flex items-center gap-7 text-sm font-medium text-muted"
         >
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`relative py-5 text-sm font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  isActive ? 'text-accent' : 'text-muted hover:text-ink'
-                }`}
-              >
-                <tab.icon size={15} />
-                <span>{tab.label}</span>
-                {isActive && (
-                  <span className="absolute bottom-0 inset-x-0 h-0.5 bg-accent rounded-full" />
-                )}
-              </button>
-            );
-          })}
+          {NAV_LINKS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleLinkClick(item.sectionId)}
+              className="relative py-2 hover:text-ink transition-colors whitespace-nowrap shrink-0 cursor-pointer after:content-[''] after:absolute after:left-0 after:bottom-0 after:w-0 after:h-[2px] after:bg-[#DB2777] dark:after:bg-gradient-to-r dark:after:from-[#FF2E93] dark:after:to-[#22D3EE] after:transition-all hover:after:w-full"
+            >
+              {item.label}
+            </button>
+          ))}
         </nav>
 
-        {/* Zone 3: Utilities & Primary Action */}
-        <div className="flex items-center gap-2 shrink-0">
-          {!isCustomerOnly && onOpenCustomerShare && (
-            <button
-              type="button"
-              onClick={onOpenCustomerShare}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-ink bg-white/55 dark:bg-white/5 hover:bg-white/80 dark:hover:bg-white/10 backdrop-blur-[12px] border border-border rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="แชร์ลิงก์หน้าลูกค้า"
-            >
-              <Share2 size={14} className="text-accent" />
-              <span>แชร์ลิงก์ลูกค้า</span>
-            </button>
-          )}
-
-          {onSimulateSMS && (
-            <button
-              type="button"
-              onClick={onSimulateSMS}
-              className="p-2 text-muted hover:text-ink bg-white/55 dark:bg-white/5 hover:bg-white/80 dark:hover:bg-white/10 backdrop-blur-[12px] border border-border rounded-lg transition-colors relative cursor-pointer shrink-0"
-              title="แจ้งเตือน SMS จำลอง"
-              aria-label="SMS Notifications"
-            >
-              <Smartphone size={15} />
-              {smsCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-accent text-white font-bold text-[10px] tabular-nums flex items-center justify-center">
-                  {smsCount}
-                </span>
-              )}
-            </button>
-          )}
-
+        {/* Right: Utilities, Log in & Soft Rose Get Started CTA */}
+        <div className="flex items-center gap-2.5 shrink-0">
           <div className="hidden sm:block">
             <LanguageSwitcher />
           </div>
@@ -177,32 +110,36 @@ const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            className="p-2 bg-white/55 dark:bg-white/5 hover:bg-white/80 dark:hover:bg-white/10 backdrop-blur-[12px] border border-border text-ink rounded-lg transition-colors cursor-pointer shrink-0"
-            title={theme === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
-            aria-label="Toggle color theme"
+            className="p-2 rounded-full border border-border bg-[#FFF8F9]/90 dark:bg-white/5 hover:bg-[#F7DCE3]/70 dark:hover:bg-white/10 text-ink transition-colors cursor-pointer shrink-0"
+            title={theme === 'dark' ? 'Switch to Soft Nude Pink light mode' : 'Switch to Neon Night mode'}
+            aria-label="Toggle theme"
           >
             {theme === 'dark' ? <Sun size={15} className="text-amber-400" /> : <Moon size={15} />}
           </button>
 
           {user ? (
-            <div className="flex items-center gap-2 pl-1">
+            <div className="hidden sm:flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setActiveTab('profile')}
-                className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-white/50 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                onClick={() => {
+                  if (onNavigateSection) {
+                    onNavigateSection('workspace', 'profile');
+                  }
+                }}
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-full hover:bg-white/90 dark:hover:bg-white/10 border border-transparent hover:border-border transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 title={user.displayName || user.email}
               >
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
                     alt={user.displayName || 'User'}
-                    className="w-7 h-7 rounded-full border border-border object-cover"
                     referrerPolicy="no-referrer"
+                    className="w-6 h-6 rounded-full object-cover border border-border"
                   />
                 ) : (
-                  <div className="w-7 h-7 rounded-full bg-accent/10 border border-accent/25 flex items-center justify-center text-accent">
-                    <User size={14} />
-                  </div>
+                  <span className="w-6 h-6 rounded-full bg-[#FCE7F3] dark:bg-[#F472B6]/20 text-[#DB2777] dark:text-[#F472B6] flex items-center justify-center">
+                    <User size={13} />
+                  </span>
                 )}
                 <span className="hidden xl:inline text-xs font-semibold text-ink max-w-[110px] truncate">
                   {user.displayName || user.email}
@@ -217,9 +154,9 @@ const Navbar: React.FC<NavbarProps> = ({
                     console.error('Logout failed', error);
                   }
                 }}
-                className="p-2 text-muted hover:text-rose-600 bg-white/55 dark:bg-white/5 hover:bg-rose-50 dark:hover:bg-rose-950/30 border border-border rounded-lg transition-colors cursor-pointer shrink-0"
-                title="ออกจากระบบ"
-                aria-label="Logout"
+                className="p-2 text-muted hover:text-rose-600 rounded-full border border-border bg-white/90 dark:bg-white/5 transition-colors cursor-pointer shrink-0"
+                title="Log out"
+                aria-label="Log out"
               >
                 <LogOut size={14} />
               </button>
@@ -228,49 +165,73 @@ const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onLoginClick}
-              className="px-3.5 py-2 bg-white/55 dark:bg-white/5 hover:bg-white/80 dark:hover:bg-white/10 border border-border text-ink text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex items-center px-3.5 py-2 text-sm font-semibold text-ink hover:text-[#DB2777] dark:hover:text-[#F472B6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              เข้าสู่ระบบ
+              Log in
             </button>
           )}
 
-          {onOpenSubscription && (
-            <button
-              type="button"
-              onClick={onOpenSubscription}
-              className="px-3.5 py-2 bg-accent hover:opacity-90 text-white text-xs font-semibold rounded-lg transition-opacity flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Crown size={14} />
-              <span className="hidden sm:inline">VIP Pass</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleGetStarted}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#E11D74] via-[#FF2E93] to-[#9333EA] hover:opacity-95 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-pink-500/20 dark:shadow-[0_0_20px_rgba(255,46,147,0.4)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>Get Started</span>
+            <ArrowRight size={14} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="lg:hidden p-2 rounded-full border border-border bg-[#FFF8F9]/90 dark:bg-white/5 text-ink cursor-pointer"
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          >
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
       </div>
 
-      {/* Mobile Secondary Tab Strip */}
-      <nav
-        aria-label="Mobile Navigation"
-        className="md:hidden border-t border-border/60 px-4 py-1.5 flex items-center gap-2 overflow-x-auto bg-white/40 dark:bg-black/20 backdrop-blur-[12px]"
-      >
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden border-t border-border bg-[#FBECEF]/95 dark:bg-surface/95 backdrop-blur-xl px-4 py-4 space-y-2">
+          {NAV_LINKS.map((item) => (
             <button
-              key={tab.id}
+              key={item.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
-                isActive
-                  ? 'bg-accent text-white'
-                  : 'text-muted hover:text-ink hover:bg-bg'
-              }`}
+              onClick={() => handleLinkClick(item.sectionId)}
+              className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold text-ink hover:bg-[#F7DCE3]/70 dark:hover:bg-white/5 transition-colors cursor-pointer"
             >
-              <tab.icon size={13} />
-              <span>{tab.label}</span>
+              {item.label}
             </button>
-          );
-        })}
-      </nav>
+          ))}
+          <div className="pt-2 border-t border-border flex items-center justify-between gap-3">
+            <LanguageSwitcher />
+            {user ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onNavigateSection?.('workspace', 'profile');
+                }}
+                className="text-xs font-semibold text-accent px-3 py-2 rounded-full border border-border bg-[#FDF2F8] dark:bg-white/5"
+              >
+                Account Profile
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onLoginClick();
+                }}
+                className="text-xs font-semibold text-ink px-3 py-2 rounded-full border border-border bg-white dark:bg-white/5"
+              >
+                Log in
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 };

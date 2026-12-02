@@ -3,10 +3,24 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import axios from 'axios';
 import { format } from 'date-fns';
+import {
+  User as UserIcon,
+  Briefcase,
+  Building,
+  MessageSquare,
+  ShoppingBag,
+  Globe,
+  LayoutDashboard,
+  Users,
+  Calendar,
+  Share2,
+  Smartphone,
+  Crown,
+} from 'lucide-react';
 
 import { auth, db, loginWithGoogle, logout, handleFirestoreError, OperationType, onMessageListener } from './firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
@@ -15,10 +29,16 @@ import { Preferences } from '@capacitor/preferences';
 
 import Catalog from './components/Catalog';
 import Navbar from './components/Navbar';
+import HeroSection from './components/HeroSection';
+import {
+  PlatformOverviewSection,
+  CoreCapabilitiesSection,
+  ConnectedEcosystemSection,
+  FinalCtaSection,
+} from './components/LandingSections';
 import { useVoiceChat } from './hooks/useVoiceChat';
 import Dashboard from './components/Dashboard';
 import Assistant from './components/Assistant';
-import AiVoiceWidget from './components/AiVoiceWidget';
 import Partner from './components/Partner';
 import ProviderPortal from './components/ProviderPortal';
 import CalendarTab from './components/CalendarTab';
@@ -50,7 +70,20 @@ export default function App() {
   const [isCustomerShareOpen, setIsCustomerShareOpen] = useState(false);
   const [isCustomerOnly, setIsCustomerOnly] = useState(false);
   const [isSplashOpen, setIsSplashOpen] = useState(false);
-  const { isActive: isVoiceActive, toggleVoiceChat, error: voiceError, setError: setVoiceError } = useVoiceChat();
+  const [aiWeatherReportCount, setAiWeatherReportCount] = useState(0);
+  const aiWeatherReportCountRef = useRef(0);
+  const handleWeatherReported = useCallback((nextCount?: number) => {
+    const computed =
+      typeof nextCount === 'number'
+        ? Math.min(2, Math.max(aiWeatherReportCountRef.current, nextCount))
+        : Math.min(2, aiWeatherReportCountRef.current + 1);
+    aiWeatherReportCountRef.current = computed;
+    setAiWeatherReportCount(computed);
+  }, []);
+  const { isActive: isVoiceActive, toggleVoiceChat, error: voiceError, setError: setVoiceError, audioLevel: voiceVolume } = useVoiceChat({
+    weatherReportCount: aiWeatherReportCount,
+    onWeatherReported: handleWeatherReported,
+  });
   const [transcript, setTranscript] = useState("");
   const [aiResponse, setAiResponse] = useState(""); // เอาไว้เก็บคำตอบจาก Intera
   const [language, setLanguage] = useState({ code: 'th-TH', label: 'TH', name: 'Thai' });
@@ -593,12 +626,16 @@ export default function App() {
     setIsProcessing(true);
     try {
       // Migrated to Server-side Vertex AI for better security and scalability
-      const res = await axios.post<{ text: string }>('/api/ai/query', { 
+      const res = await axios.post<{ text: string; weatherReported?: boolean }>('/api/ai/query', { 
         query,
         highThinking: isHighThinking,
-        contextService: selectedService
+        contextService: selectedService,
+        weatherReportCount: aiWeatherReportCountRef.current,
       });
       const aiText = res.data.text || "I'm sorry, I couldn't process that.";
+      if (res.data.weatherReported) {
+        handleWeatherReported();
+      }
       setResponse(aiText);
       setAiResponse(aiText);
 
@@ -662,7 +699,7 @@ export default function App() {
         const help = error.response.data.help || "";
         
         if (errorMsg === "Invalid API Key" || details.includes("API key not valid")) {
-          setResponse("API Key ของคุณไม่ถูกต้อง กรุณาแวะไปที่ Settings และตั้งค่า GEMINI_API_KEY ให้ถูกต้องครับ (Your API Key is invalid).");
+          setResponse("ระบบผู้ช่วย AI ไม่พร้อมใช้งานชั่วคราว กรุณาลองใหม่อีกครั้งในภายหลังค่ะ (AI service temporarily unavailable).");
         } else {
           setResponse(`${errorMsg}: ${details}${help ? ` (${help})` : ""}`);
         }
@@ -1009,82 +1046,236 @@ export default function App() {
         onSimulateSMS={triggerSimulatedSMS}
         smsCount={smsNotifications.length}
         onOpenSplash={() => setIsSplashOpen(true)}
+        onNavigateSection={(sectionId, targetTab, targetRole) => {
+          if (targetRole) handleRoleChange(targetRole);
+          if (targetTab) setActiveTab(targetTab);
+          const el = document.getElementById(sectionId);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
       />
 
-      <div className="w-full border-b border-border/60 bg-white/40 dark:bg-black/25 backdrop-blur-[12px]">
-        <div
-          className={`max-w-6xl mx-auto px-4 sm:px-8 py-3 grid gap-2.5 ${
-            !isCustomerOnly ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 max-w-md'
-          }`}
-        >
-          <AiVoiceWidget
-            isListening={isListening}
-            isVoiceActive={isVoiceActive}
-            isAssistantActive={activeTab === 'assistant'}
-            toggleVoiceChat={toggleVoiceChat}
-            toggleLang={toggleLang}
-            onOpenAssistant={() => {
-              handleRoleChange('customer');
-              setActiveTab('assistant');
-            }}
-          />
+      <HeroSection
+        isVoiceActive={isVoiceActive}
+        isListening={isListening}
+        voiceVolume={voiceVolume}
+        languageLabel={language.label}
+        syncedEventsCount={syncedEventsCount}
+        reservationsCount={reservations.length}
+        voiceError={voiceError}
+        onDismissVoiceError={() => setVoiceError(null)}
+        onExploreTera={() => {
+          handleRoleChange('customer');
+          setActiveTab('assistant');
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onDiscoverPlatform={() => {
+          document.getElementById('platform')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onToggleVoiceChat={toggleVoiceChat}
+        onToggleLang={toggleLang}
+        onOpenWorkspaceTab={(tab, role) => {
+          if (role) handleRoleChange(role);
+          setActiveTab(tab);
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
 
-          {!isCustomerOnly &&
-            [
-              {
-                id: 'customer' as const,
-                title: 'โหมดลูกค้า · Customer',
-                desc: 'จองที่พัก/บริการ และแผนที่ 3 มิติ',
-                defaultTab: 'marketplace',
-              },
-              {
-                id: 'partner' as const,
-                title: 'โหมดพาร์ทเนอร์ · Partner',
-                desc: 'เชื่อมต่อ OTA จัดการที่พัก และส่วนแบ่ง 70%',
-                defaultTab: 'partner',
-              },
-              {
-                id: 'provider' as const,
-                title: 'โหมดผู้ให้บริการ · Provider',
-                desc: 'กระดานรับงานภาคสนาม และค่าตอบแทน',
-                defaultTab: 'provider',
-              },
-            ].map((mode) => {
-              const isSelected = userRole === mode.id && activeTab !== 'assistant';
-              return (
+      <PlatformOverviewSection
+        onOpenWorkspaceTab={(tab, role) => {
+          if (role) handleRoleChange(role);
+          setActiveTab(tab);
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onExploreWorkspace={() => {
+          handleRoleChange('customer');
+          setActiveTab('assistant');
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
+
+      <CoreCapabilitiesSection
+        onOpenWorkspaceTab={(tab, role) => {
+          if (role) handleRoleChange(role);
+          setActiveTab(tab);
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onExploreWorkspace={() => {
+          handleRoleChange('customer');
+          setActiveTab('assistant');
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
+
+      {/* Section C: Live Intelligent Workspace */}
+      <section id="workspace" className="scroll-mt-20 w-full py-16 lg:py-20 border-b border-[#ECC8D4] dark:border-border/80 bg-gradient-to-b from-[#F9E3E8] via-[#FBECEF] to-[#F7DCE3]/85 dark:from-[#0E0929] dark:via-[#0C0822] dark:to-[#130C35]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <div className="text-xs font-semibold text-[#E11D74] dark:text-[#22D3EE]">
+                Intelligent Workspace
+              </div>
+              <h2
+                className="text-2xl sm:text-4xl font-extrabold tracking-tight text-ink"
+                style={{ textWrap: 'balance' } as React.CSSProperties}
+              >
+                Your live TERA workspace across every role.
+              </h2>
+              <p className="text-sm text-muted">
+                Switch between AI Concierge, Customer Marketplace, Partner OTA Hub, and Provider Field Dispatch without leaving the page.
+              </p>
+            </div>
+
+            {/* Secondary Workspace Utilities */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!isCustomerOnly && (
                 <button
-                  key={mode.id}
                   type="button"
-                  onClick={() => {
-                    handleRoleChange(mode.id);
-                    setActiveTab(mode.defaultTab);
-                  }}
-                  className={`text-left px-4 py-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0 ${
-                    isSelected
-                      ? 'glass-card border-accent'
-                      : 'bg-white/45 dark:bg-white/5 backdrop-blur-[12px] border-border/70 hover:border-border hover:bg-white/70 dark:hover:bg-white/10'
-                  }`}
+                  onClick={() => setIsCustomerShareOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-ink bg-[#FFF8F9]/95 dark:bg-[#151038]/80 hover:bg-[#F7DCE3]/70 dark:hover:bg-[#1D154B] border border-[#ECC8D4] dark:border-border rounded-full transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <div className="min-w-0">
-                    <div className={`text-xs font-bold truncate ${isSelected ? 'text-accent' : 'text-ink'}`}>
-                      {mode.title}
-                    </div>
-                    <div className="text-[11px] text-muted truncate">{mode.desc}</div>
-                  </div>
-                  <span
-                    className={`text-[11px] font-semibold shrink-0 ${
-                      isSelected ? 'text-accent' : 'text-muted'
+                  <Share2 size={14} className="text-[#E11D74] dark:text-[#FF2E93]" />
+                  <span>แชร์ลิงก์ลูกค้า</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => triggerSimulatedSMS()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-ink bg-[#FFF8F9]/95 dark:bg-[#151038]/80 hover:bg-[#F7DCE3]/70 dark:hover:bg-[#1D154B] border border-[#ECC8D4] dark:border-border rounded-full transition-colors whitespace-nowrap relative cursor-pointer"
+              >
+                <Smartphone size={14} className="text-[#0891B2] dark:text-[#22D3EE]" />
+                <span>SMS Alert</span>
+                {smsNotifications.length > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#E11D74] dark:bg-[#FF2E93] text-white text-[10px] font-bold tabular-nums">
+                    {smsNotifications.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsSubscriptionOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#E11D74] via-[#FF2E93] to-[#9333EA] dark:from-[#FF2E93] dark:via-[#EC4899] dark:to-[#06B6D4] hover:opacity-95 rounded-full transition-opacity whitespace-nowrap cursor-pointer shadow-xs shadow-pink-500/20"
+              >
+                <Crown size={14} />
+                <span>VIP Pass</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 3-Role Switcher Bar (AI voice controls now live on the Hero 3D Robot) */}
+          {!isCustomerOnly && (
+            <div className="grid gap-2.5 grid-cols-1 md:grid-cols-3">
+              {[
+                {
+                  id: 'customer' as const,
+                  title: 'โหมดลูกค้า · Customer',
+                  desc: 'จองที่พัก/บริการ และแผนที่ 3 มิติ',
+                  defaultTab: 'marketplace',
+                  icon: UserIcon,
+                },
+                {
+                  id: 'partner' as const,
+                  title: 'โหมดพาร์ทเนอร์ · Partner',
+                  desc: 'เชื่อมต่อ OTA จัดการที่พัก และส่วนแบ่ง 70%',
+                  defaultTab: 'partner',
+                  icon: Building,
+                },
+                {
+                  id: 'provider' as const,
+                  title: 'โหมดผู้ให้บริการ · Provider',
+                  desc: 'กระดานรับงานภาคสนาม และค่าตอบแทน',
+                  defaultTab: 'provider',
+                  icon: Briefcase,
+                },
+              ].map((mode) => {
+                const isSelected = userRole === mode.id;
+                const RoleIcon = mode.icon;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => {
+                      handleRoleChange(mode.id);
+                      setActiveTab(mode.defaultTab);
+                    }}
+                    className={`text-left px-4 py-2.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0 ${
+                      isSelected
+                        ? 'glass-card border-[#E11D74] dark:border-[#FF2E93] shadow-[0_0_20px_rgba(225,29,116,0.12)] dark:shadow-[0_0_24px_rgba(255,46,147,0.2)]'
+                        : 'bg-[#FFF8F9]/90 dark:bg-[#151038]/75 backdrop-blur-[12px] border-[#ECC8D4] dark:border-border/80 hover:border-[#FF2E93]/60 dark:hover:border-[#22D3EE]/50 hover:bg-[#FFF8F9] dark:hover:bg-[#1D154B]'
                     }`}
                   >
-                    {isSelected ? 'กำลังใช้งาน' : 'สลับโหมด'}
-                  </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
+                          isSelected
+                            ? 'bg-[#F9DFE6] dark:bg-[#FF2E93]/20 border-[#E11D74]/35 dark:border-[#FF2E93]/50 text-[#E11D74] dark:text-[#FF2E93]'
+                            : 'bg-[#FBECEF] dark:bg-[#1D154B] border-[#ECC8D4] dark:border-border/80 text-muted'
+                        }`}
+                      >
+                        <RoleIcon size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className={`text-xs font-bold truncate ${isSelected ? 'text-[#E11D74] dark:text-[#FF7AC6]' : 'text-ink'}`}>
+                          {mode.title}
+                        </div>
+                        <div className="text-[11px] text-muted truncate">{mode.desc}</div>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[11px] font-semibold shrink-0 ${
+                        isSelected ? 'text-[#E11D74] dark:text-[#22D3EE]' : 'text-muted'
+                      }`}
+                    >
+                      {isSelected ? 'กำลังใช้งาน' : 'สลับโหมด'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Role Sub-Navigation Bar */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(userRole === 'partner'
+              ? [
+                  { id: 'partner', label: 'พาร์ทเนอร์', icon: Users },
+                  { id: 'calendar', label: 'ปฏิทิน & OTA', icon: Calendar },
+                  { id: 'dashboard', label: 'วิเคราะห์รายได้', icon: LayoutDashboard },
+                  { id: 'profile', label: 'โปรไฟล์', icon: UserIcon },
+                ]
+              : userRole === 'provider'
+                ? [
+                    { id: 'provider', label: 'กระดานรับงาน', icon: Briefcase },
+                    { id: 'dashboard', label: 'ภาพรวมระบบ', icon: LayoutDashboard },
+                    { id: 'profile', label: 'โปรไฟล์', icon: UserIcon },
+                  ]
+                : [
+                    { id: 'assistant', label: 'AI ผู้ช่วย', icon: MessageSquare },
+                    { id: 'marketplace', label: 'บริการ & ที่พัก', icon: ShoppingBag },
+                    { id: 'locations', label: 'แผนที่ 3 มิติ & อากาศ', icon: Globe },
+                    { id: 'dashboard', label: 'การจองของฉัน', icon: LayoutDashboard },
+                    { id: 'profile', label: 'โปรไฟล์', icon: UserIcon },
+                  ]
+            ).map((tab) => {
+              const isTabActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-4 py-2 rounded-full border text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    isTabActive
+                      ? 'bg-gradient-to-r from-[#E11D74] to-[#EC4899] dark:from-[#FF2E93] dark:to-[#9333EA] text-white border-[#E11D74] dark:border-[#FF2E93] shadow-xs shadow-pink-500/20'
+                      : 'bg-[#FFF8F9]/90 dark:bg-[#151038]/80 border-[#ECC8D4] dark:border-border text-muted hover:text-ink hover:bg-[#FFF8F9] dark:hover:bg-[#1D154B]'
+                  }`}
+                >
+                  <tab.icon size={14} />
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
-        </div>
+          </div>
 
-        {voiceError && (
-          <div className="max-w-6xl mx-auto px-4 sm:px-8 pb-3">
+          {voiceError && (
             <div className="glass-card border border-rose-300 dark:border-rose-800/60 bg-rose-50/80 dark:bg-rose-950/30 px-4 py-2.5 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300">
               <span>{voiceError}</span>
               <div className="flex items-center gap-2 shrink-0">
@@ -1105,127 +1296,153 @@ export default function App() {
                 </button>
               </div>
             </div>
+          )}
+
+          {/* Active Workspace Viewport */}
+          <div className="w-full rounded-3xl border border-[#ECC8D4] dark:border-border/90 bg-[#FFF8F9]/90 dark:bg-[#151038]/85 backdrop-blur-md p-4 sm:p-8 shadow-sm dark:shadow-[0_18px_50px_rgba(4,2,18,0.6)]">
+            {activeTab === 'provider' && (
+              <ProviderPortal user={user} reservations={reservations} />
+            )}
+
+            {activeTab === 'assistant' && (
+              <Assistant 
+                response={response}
+                isListening={isListening}
+                isProcessing={isProcessing}
+                isHighThinking={isHighThinking}
+                setIsHighThinking={setIsHighThinking}
+                language={language}
+                startListening={startListening}
+                toggleVoiceChat={toggleVoiceChat}
+                isVoiceActive={isVoiceActive}
+                toggleLang={toggleLang}
+                onRefine={handleRefine}
+                onSubmitQuery={handleQuery}
+                onClearResponse={() => setResponse('')}
+                voiceError={voiceError}
+                setVoiceError={setVoiceError}
+              />
+            )}
+
+            {activeTab === 'dashboard' && (
+              <Dashboard 
+                user={user}
+                reservations={reservations}
+                events={events}
+                conflicts={conflicts}
+                syncStatus={syncStatus}
+                syncedEventsCount={syncedEventsCount}
+                lastSyncTime={lastSyncTime}
+                syncError={syncError}
+                calendarId={calendarId}
+                setCalendarId={setCalendarId}
+                icalUrl={icalUrl}
+                setIcalUrl={setIcalUrl}
+                logout={logout}
+                loginWithGoogle={loginWithGoogle}
+                handleSyncAll={handleSyncAll}
+                voiceProfile={voiceProfile}
+                setVoiceProfile={setVoiceProfile}
+                speakingSpeed={speakingSpeed}
+                setSpeakingSpeed={setSpeakingSpeed}
+                onSimulateSMS={triggerSimulatedSMS}
+              />
+            )}
+
+            {activeTab === 'marketplace' && (
+              <Catalog 
+                services={services}
+                dynamicPricing={dynamicPricing}
+                marketplaceConfig={marketplaceConfig}
+                setSelectedService={setSelectedService}
+                getPriceForService={getPriceForService}
+                setSelectedProperty={setSelectedProperty}
+                isOffline={isOffline}
+              />
+            )}
+
+            {activeTab === 'partner' && (
+              <Partner
+                handlePartnerSubmit={handlePartnerSubmit}
+                listings={partnerListings}
+                reservations={reservations}
+                partnerId={user?.uid || 'user_npsx28'}
+                partnerEmail={user?.email || 'npsx28@gmail.com'}
+                isFirebaseAuthenticated={!!auth?.currentUser}
+                onSwitchDemoPartner={(nextPartnerId, nextEmail) => {
+                  setUser({
+                    uid: nextPartnerId,
+                    email: nextEmail,
+                    displayName: nextEmail,
+                    emailVerified: true,
+                  } as User);
+                }}
+              />
+            )}
+
+            {activeTab === 'calendar' && (
+              <CalendarTab 
+                syncStatus={syncStatus} 
+                handleSyncAll={handleSyncAll} 
+                icalUrl={icalUrl} 
+                setIcalUrl={setIcalUrl} 
+                calendarId={calendarId} 
+                setCalendarId={setCalendarId} 
+                reservations={reservations}
+                events={events}
+                conflicts={conflicts}
+                lastSyncTime={lastSyncTime}
+                syncedEventsCount={syncedEventsCount}
+                syncError={syncError}
+                partnerId={user?.uid || 'user_npsx28'}
+                partnerEmail={user?.email || 'npsx28@gmail.com'}
+                listings={partnerListings}
+              />
+            )}
+
+            {activeTab === 'locations' && (
+              <LocationsTab paymentLink={(import.meta as any).env.VITE_TIB_PAYMENT_LINK} onSelectProperty={setSelectedProperty} />
+            )}
+
+            {activeTab === 'profile' && (
+              <UserProfile 
+                user={user} 
+                setUser={setUser} 
+                reservations={reservations} 
+                userPhoneNumber={userPhoneNumber}
+                setUserPhoneNumber={setUserPhoneNumber}
+                onNavigateToMarketplace={() => setActiveTab('marketplace')}
+              />
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      </section>
 
-      <div className="flex-1 w-full max-w-6xl mx-auto flex flex-col items-center px-4 sm:px-8 gap-8 py-8 overflow-y-auto">
-        
-        {activeTab === 'provider' && (
-          <ProviderPortal user={user} reservations={reservations} />
-        )}
+      <ConnectedEcosystemSection
+        onOpenWorkspaceTab={(tab, role) => {
+          if (role) handleRoleChange(role);
+          setActiveTab(tab);
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onExploreWorkspace={() => {
+          handleRoleChange('customer');
+          setActiveTab('assistant');
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
 
-        {activeTab === 'assistant' && (
-          <Assistant 
-            response={response}
-            isListening={isListening}
-            isProcessing={isProcessing}
-            isHighThinking={isHighThinking}
-            setIsHighThinking={setIsHighThinking}
-            language={language}
-            startListening={startListening}
-            toggleVoiceChat={toggleVoiceChat}
-            isVoiceActive={isVoiceActive}
-            toggleLang={toggleLang}
-            onRefine={handleRefine}
-            onSubmitQuery={handleQuery}
-            onClearResponse={() => setResponse('')}
-            voiceError={voiceError}
-            setVoiceError={setVoiceError}
-          />
-        )}
-
-        {activeTab === 'dashboard' && (
-          <Dashboard 
-            user={user}
-            reservations={reservations}
-            events={events}
-            conflicts={conflicts}
-            syncStatus={syncStatus}
-            syncedEventsCount={syncedEventsCount}
-            lastSyncTime={lastSyncTime}
-            syncError={syncError}
-            calendarId={calendarId}
-            setCalendarId={setCalendarId}
-            icalUrl={icalUrl}
-            setIcalUrl={setIcalUrl}
-            logout={logout}
-            loginWithGoogle={loginWithGoogle}
-            handleSyncAll={handleSyncAll}
-            voiceProfile={voiceProfile}
-            setVoiceProfile={setVoiceProfile}
-            speakingSpeed={speakingSpeed}
-            setSpeakingSpeed={setSpeakingSpeed}
-            onSimulateSMS={triggerSimulatedSMS}
-          />
-        )}
-
-        {activeTab === 'marketplace' && (
-          <Catalog 
-            services={services}
-            dynamicPricing={dynamicPricing}
-            marketplaceConfig={marketplaceConfig}
-            setSelectedService={setSelectedService}
-            getPriceForService={getPriceForService}
-            setSelectedProperty={setSelectedProperty}
-            isOffline={isOffline}
-          />
-        )}
-
-        {activeTab === 'partner' && (
-          <Partner
-            handlePartnerSubmit={handlePartnerSubmit}
-            listings={partnerListings}
-            reservations={reservations}
-            partnerId={user?.uid || 'user_npsx28'}
-            partnerEmail={user?.email || 'npsx28@gmail.com'}
-            isFirebaseAuthenticated={!!auth?.currentUser}
-            onSwitchDemoPartner={(nextPartnerId, nextEmail) => {
-              setUser({
-                uid: nextPartnerId,
-                email: nextEmail,
-                displayName: nextEmail,
-                emailVerified: true,
-              } as User);
-            }}
-          />
-        )}
-
-        {activeTab === 'calendar' && (
-          <CalendarTab 
-            syncStatus={syncStatus} 
-            handleSyncAll={handleSyncAll} 
-            icalUrl={icalUrl} 
-            setIcalUrl={setIcalUrl} 
-            calendarId={calendarId} 
-            setCalendarId={setCalendarId} 
-            reservations={reservations}
-            events={events}
-            conflicts={conflicts}
-            lastSyncTime={lastSyncTime}
-            syncedEventsCount={syncedEventsCount}
-            syncError={syncError}
-            partnerId={user?.uid || 'user_npsx28'}
-            partnerEmail={user?.email || 'npsx28@gmail.com'}
-            listings={partnerListings}
-          />
-        )}
-
-        {activeTab === 'locations' && (
-          <LocationsTab paymentLink={(import.meta as any).env.VITE_TIB_PAYMENT_LINK} onSelectProperty={setSelectedProperty} />
-        )}
-
-        {activeTab === 'profile' && (
-          <UserProfile 
-            user={user} 
-            setUser={setUser} 
-            reservations={reservations} 
-            userPhoneNumber={userPhoneNumber}
-            setUserPhoneNumber={setUserPhoneNumber}
-            onNavigateToMarketplace={() => setActiveTab('marketplace')}
-          />
-        )}
-      </div>
+      <FinalCtaSection
+        onOpenWorkspaceTab={(tab, role) => {
+          if (role) handleRoleChange(role);
+          setActiveTab(tab);
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onExploreWorkspace={() => {
+          handleRoleChange('customer');
+          setActiveTab('assistant');
+          document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
 
       <Footer onOpenPolicies={() => setIsPoliciesOpen(true)} />
     </main>

@@ -1,7 +1,7 @@
 {
   "projectId": "teraservice-app",
   "appId": "1:541397041604:web:7b7e4761aa4c40887e2491",
-  "apiKey": "AIzaSyD9dsRj0L-szr5VeYApHsDu96NFzQkYDn8",
+  "apiKey": "",
   "authDomain": "teraservice-app.firebaseapp.com",
   "firestoreDatabaseId": "ai-studio-3faca08f-a025-40cc-aa4a-ccd4bbd87c0d",
   "storageBucket": "teraservice-app.firebasestorage.app",

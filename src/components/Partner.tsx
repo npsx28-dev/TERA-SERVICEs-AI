@@ -17,6 +17,8 @@ import {
   Fingerprint,
   Layers,
   ExternalLink,
+  Bike,
+  UtensilsCrossed,
 } from 'lucide-react';
 import axios from 'axios';
 import AgodaOtaModal from './AgodaOtaModal';
@@ -28,6 +30,7 @@ import {
   savePartnerConnection,
   subscribePartnerConnections,
 } from '../services/partnerConnections';
+import { db } from '../firebase';
 import { getApiAuthHeaders } from '../services/apiAuth';
 
 interface PartnerProps {
@@ -58,6 +61,8 @@ const Partner: React.FC<PartnerProps> = ({
   const [quickSyncBusy, setQuickSyncBusy] = useState<string | null>(null);
   const [agodaGatewayMode, setAgodaGatewayMode] = useState<'live' | 'standby_simulated'>('standby_simulated');
   const [bookingGatewayMode, setBookingGatewayMode] = useState<'live' | 'standby_simulated'>('standby_simulated');
+  const [deliveryChannels, setDeliveryChannels] = useState<any[]>([]);
+  const [deliveryStoreName, setDeliveryStoreName] = useState('');
 
   useEffect(() => {
     setConnectionError(null);
@@ -74,7 +79,8 @@ const Partner: React.FC<PartnerProps> = ({
     Promise.all([
       axios.get('/api/ota/agoda/status', { params: { partnerId } }).catch(() => null),
       axios.get('/api/ota/booking/status', { params: { partnerId } }).catch(() => null),
-    ]).then(([agodaRes, bookingRes]) => {
+      axios.get('/api/delivery/status').catch(() => null),
+    ]).then(([agodaRes, bookingRes, deliveryRes]) => {
       if (agodaRes?.data?.mode === 'live') {
         setAgodaGatewayMode('live');
       } else {
@@ -85,6 +91,9 @@ const Partner: React.FC<PartnerProps> = ({
       } else {
         setBookingGatewayMode('standby_simulated');
       }
+      if (Array.isArray(deliveryRes?.data?.channels)) {
+        setDeliveryChannels(deliveryRes.data.channels);
+      }
     });
 
     return () => unsub();
@@ -93,6 +102,78 @@ const Partner: React.FC<PartnerProps> = ({
   const agodaConn = connections.find((c) => c.provider === 'agoda');
   const bookingConn = connections.find((c) => c.provider === 'booking');
   const yrConn = connections.find((c) => c.provider === 'your_rentals');
+  const grabConn = connections.find((c) => c.provider === 'grab_delivery');
+  const linemanConn = connections.find((c) => c.provider === 'lineman_delivery');
+  const foodpandaConn = connections.find((c) => c.provider === 'foodpanda_delivery');
+
+  const handleQuickConnectDelivery = async (
+    provider: 'grab_delivery' | 'lineman_delivery' | 'foodpanda_delivery',
+    defaultName: string
+  ) => {
+    setQuickSyncBusy(provider);
+    setConnectionError(null);
+    try {
+      const safePartnerSlug = partnerId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const targetStoreId = `${safePartnerSlug}_${provider}`;
+      const targetStoreName =
+        deliveryStoreName.trim() || listings[0]?.propertyName || defaultName;
+
+      const headers = await getApiAuthHeaders();
+      const res = await axios.post(
+        '/api/delivery/connect',
+        {
+          partnerId,
+          channel: provider,
+          storeId: targetStoreId,
+          storeName: targetStoreName,
+        },
+        { headers }
+      );
+
+      const mode: 'live' | 'standby_simulated' =
+        res.data?.mode === 'live' ? 'live' : 'standby_simulated';
+
+      if (db) {
+        await savePartnerConnection({
+          partnerId,
+          provider,
+          propertyId: targetStoreId,
+          propertyName: targetStoreName,
+          connectionMode: mode,
+          status: mode === 'live' ? 'connected' : 'standby_simulated',
+          statusMessage:
+            res.data?.friendlyMessage ||
+            `เตรียมพร้อมการเชื่อมต่อ ${defaultName} ผ่านระบบกลาง TERA เรียบร้อยแล้ว`,
+          gatewayProvider: 'TERA SERVICEs AI Delivery Proxy',
+          lastSyncedAt: new Date().toISOString(),
+        });
+      } else {
+        const localRec: PartnerConnectionRecord = {
+          id: `${partnerId}__${provider}__${targetStoreId}`,
+          partnerId,
+          provider,
+          propertyId: targetStoreId,
+          propertyName: targetStoreName,
+          connectionMode: mode,
+          status: mode === 'live' ? 'connected' : 'standby_simulated',
+          statusMessage:
+            res.data?.friendlyMessage ||
+            `เตรียมพร้อมการเชื่อมต่อ ${defaultName} ผ่านระบบกลาง TERA เรียบร้อยแล้ว`,
+          gatewayProvider: 'TERA SERVICEs AI Delivery Proxy',
+          lastSyncedAt: new Date().toISOString(),
+        };
+        setConnections((prev) => [localRec, ...prev.filter((c) => c.id !== localRec.id)]);
+      }
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.error ||
+        err?.message ||
+        `ไม่สามารถเชื่อมต่อ ${defaultName} ได้ในขณะนี้`;
+      setConnectionError(msg);
+    } finally {
+      setQuickSyncBusy(null);
+    }
+  };
 
   const agodaBadge = agodaConn
     ? getStatusDisplayInfo(agodaConn.status, agodaConn.connectionMode)
@@ -503,6 +584,98 @@ const Partner: React.FC<PartnerProps> = ({
               </div>
             </div>
 
+            {/* Food Delivery & Driver Partner Gateways (Grab / LINE MAN / foodpanda) */}
+            <div className="space-y-4 pt-2">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h3 className="text-lg font-bold text-ink flex items-center gap-2">
+                    <Bike size={18} className="text-emerald-600" />
+                    <span>เชื่อมต่อเครือข่ายส่งอาหารและระบบไรเดอร์ (Grab & Delivery Partners)</span>
+                  </h3>
+                  <p className="text-xs text-muted">
+                    เตรียมพร้อมเชื่อมร้านอาหาร ที่พัก และกลุ่มคนขับส่งอาหารเข้ากับ GrabFood / GrabExpress, LINE MAN และ foodpanda ผ่านเกตเวย์กลางของ TERA
+                  </p>
+                </div>
+                <input
+                  type="text"
+                  value={deliveryStoreName}
+                  onChange={(e) => setDeliveryStoreName(e.target.value)}
+                  placeholder="ชื่อร้าน / กลุ่มไรเดอร์ (ตัวเลือก)"
+                  className="glass-card border focus:border-accent px-3.5 py-2 rounded-xl text-xs text-ink outline-none w-full sm:w-60"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {[
+                  {
+                    id: 'grab_delivery' as const,
+                    title: 'GrabFood & GrabExpress',
+                    desc: 'เชื่อมระบบรับออเดอร์อาหารและกระจายงานให้คนขับ/ไรเดอร์ในเครือข่าย Grab',
+                    conn: grabConn,
+                    accentBtn: 'bg-[#00B14F] hover:opacity-90 text-white',
+                  },
+                  {
+                    id: 'lineman_delivery' as const,
+                    title: 'LINE MAN Delivery',
+                    desc: 'ซิงค์รายการอาหารจากร้านค้าเข้าสู่กระดานจัดส่งและติดตามสถานะไรเดอร์',
+                    conn: linemanConn,
+                    accentBtn: 'bg-[#06C755] hover:opacity-90 text-white',
+                  },
+                  {
+                    id: 'foodpanda_delivery' as const,
+                    title: 'foodpanda Dispatch',
+                    desc: 'เชื่อมคิวงานส่งอาหารและรับส่งพัสดุด่วนสำหรับพันธมิตรร้านอาหารและไรเดอร์',
+                    conn: foodpandaConn,
+                    accentBtn: 'bg-[#D70F64] hover:opacity-90 text-white',
+                  },
+                ].map((gateway) => {
+                  const serverInfo = deliveryChannels.find((c) => c.channel === gateway.id);
+                  const badge = gateway.conn
+                    ? getStatusDisplayInfo(gateway.conn.status, gateway.conn.connectionMode)
+                    : serverInfo?.mode === 'live'
+                      ? getStatusDisplayInfo('connected', 'live')
+                      : getStatusDisplayInfo('standby_simulated', 'standby_simulated');
+                  return (
+                    <div
+                      key={gateway.id}
+                      className="glass-card border rounded-2xl p-5 flex flex-col justify-between gap-5"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 font-bold text-sm text-ink">
+                            <UtensilsCrossed size={15} className="text-emerald-600" />
+                            <span>{gateway.title}</span>
+                          </div>
+                        </div>
+                        <div>{renderStatusText(badge.tone, badge.label)}</div>
+                        <p className="text-xs text-muted leading-relaxed">{gateway.desc}</p>
+                        {gateway.conn && (
+                          <p className="text-xs text-ink font-medium truncate">
+                            {gateway.conn.propertyName} (ID: {gateway.conn.propertyId})
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleQuickConnectDelivery(gateway.id, gateway.title)}
+                        disabled={quickSyncBusy === gateway.id}
+                        className={`w-full py-2.5 px-4 text-xs font-semibold rounded-xl transition-opacity flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${gateway.accentBtn}`}
+                      >
+                        <RefreshCw
+                          size={14}
+                          className={quickSyncBusy === gateway.id ? 'animate-spin' : ''}
+                        />
+                        <span>
+                          {gateway.conn ? 'อัปเดตการเชื่อมต่อ' : `เตรียมเชื่อม ${gateway.title.split(' ')[0]}`}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Saved Connections Table */}
             {connections.length > 0 && (
               <div className="glass-card border rounded-2xl overflow-hidden">
@@ -630,6 +803,8 @@ const Partner: React.FC<PartnerProps> = ({
                   className="w-full bg-bg border border-border focus:border-accent px-4 py-3 rounded-xl text-sm text-ink outline-none transition-colors"
                 >
                   <option>Villa / Apartment</option>
+                  <option>Food Delivery / Restaurant Partner</option>
+                  <option>Food Delivery Driver / Rider Fleet</option>
                   <option>Housekeeping Service</option>
                   <option>Maintenance Provider</option>
                 </select>

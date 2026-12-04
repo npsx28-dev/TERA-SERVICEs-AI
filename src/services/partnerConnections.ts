@@ -12,7 +12,14 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 
-export type OtaProviderType = 'agoda' | 'booking' | 'your_rentals' | 'ical';
+export type OtaProviderType =
+  | 'agoda'
+  | 'booking'
+  | 'your_rentals'
+  | 'ical'
+  | 'grab_delivery'
+  | 'lineman_delivery'
+  | 'foodpanda_delivery';
 export type ConnectionModeType = 'live' | 'standby_simulated' | 'pending_approval';
 export type ConnectionStatusType =
   | 'connected'

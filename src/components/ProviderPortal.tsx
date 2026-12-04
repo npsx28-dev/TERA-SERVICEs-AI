@@ -12,68 +12,150 @@ import {
   Shield,
   Search,
   X,
+  Bike,
+  Car,
+  UtensilsCrossed,
+  Navigation,
 } from 'lucide-react';
+import axios from 'axios';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
 interface ProviderPortalProps {
   user: any;
   reservations: any[];
+  deliveryOrders?: any[];
+  onRefreshDeliveryOrders?: () => void;
+  onNotifyCustomerSms?: (message?: string, sender?: string) => void;
 }
 
-const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) => {
+const ProviderPortal: React.FC<ProviderPortalProps> = ({
+  user,
+  reservations,
+  deliveryOrders = [],
+  onRefreshDeliveryOrders,
+  onNotifyCustomerSms,
+}) => {
   const [activeSubTab, setActiveSubTab] = useState<'available' | 'my-tasks' | 'earnings'>('available');
   const [isOnline, setIsOnline] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'in-progress'>('all');
+  const [jobCategoryFilter, setJobCategoryFilter] = useState<'all' | 'food_delivery' | 'stays'>('all');
+  const [driverVehicle, setDriverVehicle] = useState<'motorbike' | 'car' | 'crew'>('motorbike');
+  const [acceptGrabBridge, setAcceptGrabBridge] = useState(true);
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const currentProviderIdentity = user?.displayName || user?.email || 'Demo Provider';
+  const currentProviderIdentity = user?.displayName || user?.email || 'Demo Driver / Provider';
 
-  const availableJobs = reservations.filter((r) => {
+  // Merge Firestore reservations + backend Food Delivery orders seamlessly without duplicates
+  const combinedJobs = React.useMemo(() => {
+    const map = new Map<string, any>();
+    reservations.forEach((r) => {
+      map.set(r.id, { ...r, _source: 'firestore' });
+    });
+    deliveryOrders.forEach((o) => {
+      const linkedFirestore = Array.from(map.values()).find((r) => r.deliveryOrderId === o.id);
+      if (linkedFirestore) {
+        map.set(linkedFirestore.id, {
+          ...o,
+          ...linkedFirestore,
+          id: linkedFirestore.id,
+          deliveryOrderId: o.id,
+          _source: 'firestore',
+        });
+      } else if (!map.has(o.id)) {
+        map.set(o.id, { ...o, _source: 'delivery_api' });
+      }
+    });
+    return Array.from(map.values());
+  }, [reservations, deliveryOrders]);
+
+  const isFoodJob = (job: any) =>
+    job?.category === 'food_delivery' || job?.serviceId === 'food-01' || Boolean(job?.deliveryChannel);
+
+  const availableJobs = combinedJobs.filter((r) => {
     if (r.status === 'cancelled' || r.status === 'completed') return false;
+    if (jobCategoryFilter === 'food_delivery' && !isFoodJob(r)) return false;
+    if (jobCategoryFilter === 'stays' && isFoodJob(r)) return false;
     const matchesSearch =
       !searchQuery.trim() ||
       (r.serviceName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (r.guestEmail || '').toLowerCase().includes(searchQuery.toLowerCase());
+      (r.orderItems || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (r.restaurantName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (r.dropoffLocation || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (r.guestEmail || r.customerEmail || '').toLowerCase().includes(searchQuery.toLowerCase());
     if (!matchesSearch) return false;
     if (statusFilter === 'open') return !r.assignedStaff;
     if (statusFilter === 'in-progress') return r.status === 'in-progress';
     return true;
   });
 
-  const myTasks = reservations.filter(
+  const myTasks = combinedJobs.filter(
     (r) =>
       r.assignedStaff === currentProviderIdentity &&
       r.status !== 'completed' &&
       r.status !== 'cancelled'
   );
 
-  const completedTasks = reservations.filter(
+  const completedTasks = combinedJobs.filter(
     (r) => r.assignedStaff === currentProviderIdentity && r.status === 'completed'
   );
 
   const totalEarnings = completedTasks.reduce((sum, r) => sum + (Number(r.amount) * 0.1 || 15), 0);
 
-  const handleUpdateStatus = async (resId: string, nextStatus: string, assignSelf = false) => {
+  const handleUpdateStatus = async (job: any, nextStatus: string, assignSelf = false) => {
+    const resId = job.id;
+    const foodOrderId = job.deliveryOrderId || (job._source === 'delivery_api' ? job.id : null);
+    const isFood = isFoodJob(job);
+
     setBusyJobId(resId);
     setFeedbackBanner(null);
     try {
-      const updateData: any = { status: nextStatus };
-      if (assignSelf && user) {
-        updateData.assignedStaff = currentProviderIdentity;
+      const assignedStaff = assignSelf && user ? currentProviderIdentity : job.assignedStaff;
+
+      if (job._source === 'firestore' && db) {
+        const updateData: any = { status: nextStatus };
+        if (assignSelf && user) {
+          updateData.assignedStaff = currentProviderIdentity;
+        }
+        await updateDoc(doc(db, 'reservations', resId), updateData);
       }
-      await updateDoc(doc(db, 'reservations', resId), updateData);
+
+      if (foodOrderId) {
+        await axios.patch(`/api/delivery/orders/${encodeURIComponent(foodOrderId)}`, {
+          status: nextStatus,
+          ...(assignedStaff ? { assignedStaff } : {}),
+        });
+        onRefreshDeliveryOrders?.();
+      }
+
       const label =
         nextStatus === 'confirmed'
-          ? 'รับงานและมอบหมายให้คุณเรียบร้อยแล้ว'
+          ? isFood
+            ? 'รับงานส่งอาหารเรียบร้อยแล้ว กรุณาเดินทางไปรับอาหารที่ร้าน'
+            : 'รับงานและมอบหมายให้คุณเรียบร้อยแล้ว'
           : nextStatus === 'in-progress'
-            ? 'อัปเดตสถานะเป็นกำลังให้บริการ'
-            : 'ปิดงานบริการเรียบร้อยแล้ว';
+            ? isFood
+              ? 'อัปเดตสถานะ: รับอาหารแล้ว กำลังเดินทางไปส่งลูกค้า'
+              : 'อัปเดตสถานะเป็นกำลังให้บริการ'
+            : isFood
+              ? 'ส่งอาหารสำเร็จเรียบร้อยแล้ว บันทึกค่าตอบแทนเข้าบัญชี'
+              : 'ปิดงานบริการเรียบร้อยแล้ว';
+
       setFeedbackBanner({ type: 'success', message: label });
+
+      if (isFood && onNotifyCustomerSms) {
+        const smsMsg =
+          nextStatus === 'confirmed'
+            ? `🛵 ไรเดอร์ ${currentProviderIdentity} รับงานส่งอาหาร (${job.orderItems || job.serviceName}) แล้ว`
+            : nextStatus === 'in-progress'
+              ? `🛵 ไรเดอร์รับอาหารจาก ${job.restaurantName || 'ร้านอาหาร'} แล้ว กำลังนำส่งถึง ${job.dropoffLocation || 'ที่พักของคุณ'}`
+              : `✅ ส่งอาหารเรียบร้อยแล้ว ขอบคุณที่ใช้บริการ TERA Food Dispatch ค่ะ`;
+        onNotifyCustomerSms(smsMsg, 'TERA Rider Dispatch');
+      }
     } catch (err) {
-      console.error('Failed to update reservation status:', err);
+      console.error('Failed to update job status:', err);
       setFeedbackBanner({
         type: 'error',
         message: 'ไม่สามารถอัปเดตสถานะงานได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง',
@@ -126,12 +208,12 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-border">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-xs text-muted font-medium">
-            <span>TERA Operations</span>
+            <span>TERA Operations & Rider Dispatch</span>
             <span aria-hidden="true">·</span>
-            <span>ระบบรับงานและจัดสรรทีมบริการภาคสนาม</span>
+            <span>ระบบรับงานส่งอาหาร คนขับ Grab/พาร์ทเนอร์ และทีมบริการ</span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
-            กระดานรับงานผู้ให้บริการ (Provider Hub)
+            กระดานรับงานผู้ให้บริการและไรเดอร์ (Provider & Driver Hub)
           </h2>
         </div>
 
@@ -143,7 +225,7 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
               isOnline ? 'bg-emerald-600 text-white' : 'text-muted hover:text-ink'
             }`}
           >
-            พร้อมรับงาน (Online)
+            พร้อมรับงาน / วิ่งงาน (Online)
           </button>
           <button
             type="button"
@@ -153,6 +235,57 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
             }`}
           >
             พักงานชั่วคราว
+          </button>
+        </div>
+      </div>
+
+      {/* Driver Vehicle & Delivery Partner Bridge Readiness Strip */}
+      <div className="glass-card border rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-xs font-bold text-ink">
+            <Bike size={15} className="text-accent" />
+            <span>โหมดคนขับรถส่งอาหารและพาหนะ (Driver & Rider Profile)</span>
+          </div>
+          <p className="text-xs text-muted">
+            เลือกประเภทพาหนะและเปิดรับออเดอร์จากเครือข่าย TERA Rider รวมถึงระบบเชื่อม GrabFood / LINE MAN / foodpanda
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: 'motorbike' as const, label: 'มอเตอร์ไซค์ไรเดอร์', icon: Bike },
+            { id: 'car' as const, label: 'รถยนต์ส่งอาหาร/รับส่ง', icon: Car },
+            { id: 'crew' as const, label: 'ทีมดูแลที่พัก', icon: Briefcase },
+          ].map((v) => {
+            const Icon = v.icon;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setDriverVehicle(v.id)}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  driverVehicle === v.id
+                    ? 'bg-accent text-white border-accent'
+                    : 'bg-bg text-ink border-border hover:border-accent/50'
+                }`}
+              >
+                <Icon size={13} />
+                <span>{v.label}</span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setAcceptGrabBridge((prev) => !prev)}
+            className={`px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              acceptGrabBridge
+                ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
+                : 'bg-bg text-muted border-border'
+            }`}
+          >
+            <Navigation size={13} />
+            <span>รับงานเชื่อม Grab / Delivery: {acceptGrabBridge ? 'เปิด' : 'ปิด'}</span>
           </button>
         </div>
       </div>
@@ -248,13 +381,22 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
 
         {activeSubTab === 'available' && (
           <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={jobCategoryFilter}
+              onChange={(e) => setJobCategoryFilter(e.target.value as any)}
+              className="glass-card border px-3 py-2 rounded-xl text-xs font-semibold text-ink outline-none"
+            >
+              <option value="all">ทุกประเภทงาน</option>
+              <option value="food_delivery">งานส่งอาหาร & ไรเดอร์</option>
+              <option value="stays">งานที่พักและรถรับส่ง</option>
+            </select>
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ค้นหางานหรืออีเมลลูกค้า..."
+                placeholder="ค้นหางานส่งอาหาร ร้าน หรือลูกค้า..."
                 className="glass-card border focus:border-accent pl-8 pr-3 py-2 rounded-xl text-xs text-ink outline-none w-52"
               />
             </div>
@@ -286,8 +428,12 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
               {availableJobs.map((job) => {
                 const isAssigned = !!job.assignedStaff;
                 const isMyJob = job.assignedStaff === currentProviderIdentity;
+                const isFood = isFoodJob(job);
                 const step =
                   job.status === 'in-progress' ? 2 : isAssigned ? 1 : 0;
+                const progressSteps = isFood
+                  ? ['รอไรเดอร์รับงาน', 'กำลังไปรับอาหาร', 'กำลังจัดส่งถึงจุดหมาย']
+                  : ['รอรับงาน', 'เตรียมดำเนินการ', 'กำลังให้บริการ'];
 
                 return (
                   <div
@@ -299,13 +445,29 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2 text-xs text-muted">
-                            <span className="font-mono">#{job.id.substring(0, 8)}</span>
+                          <div className="flex items-center gap-2 text-xs text-muted flex-wrap">
+                            <span className="font-mono">
+                              #{job.trackingCode || job.id.substring(0, 8)}
+                            </span>
                             <span aria-hidden="true">·</span>
-                            <span className="truncate">{job.serviceName || 'Stay Service'}</span>
+                            {isFood && (
+                              <span className="inline-flex items-center gap-1 font-bold text-accent">
+                                <UtensilsCrossed size={11} />
+                                <span>{job.deliveryChannelLabel || job.deliveryChannel || 'TERA Rider'}</span>
+                              </span>
+                            )}
+                            {!isFood && (
+                              <span className="truncate">{job.serviceName || 'Stay Service'}</span>
+                            )}
                           </div>
                           <h4 className="font-bold text-base text-ink truncate">
-                            {job.serviceName ? `บริการ ${job.serviceName}` : 'ดูแลที่พักระดับพรีเมียม'}
+                            {isFood
+                              ? job.restaurantName
+                                ? `ส่งอาหาร: ${job.restaurantName}`
+                                : job.serviceName || 'Food Delivery Dispatch'
+                              : job.serviceName
+                                ? `บริการ ${job.serviceName}`
+                                : 'ดูแลที่พักระดับพรีเมียม'}
                           </h4>
                         </div>
                         <div className="shrink-0">{renderStatusText(job.status)}</div>
@@ -313,7 +475,7 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
 
                       {/* 3-Step Visual Progress */}
                       <div className="grid grid-cols-3 gap-1.5 pt-1">
-                        {['รอรับงาน', 'เตรียมดำเนินการ', 'กำลังให้บริการ'].map((label, idx) => (
+                        {progressSteps.map((label, idx) => (
                           <div key={label} className="space-y-1">
                             <div
                               className={`h-1.5 rounded-full ${
@@ -326,18 +488,32 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
                       </div>
 
                       <div className="pt-2 border-t border-border/70 space-y-1.5 text-xs text-muted tabular-nums">
+                        {isFood && job.orderItems && (
+                          <div className="flex items-start gap-2 text-ink font-medium">
+                            <UtensilsCrossed size={13} className="mt-0.5 shrink-0 text-accent" />
+                            <span>เมนู: {job.orderItems}</span>
+                          </div>
+                        )}
                         <div className="flex items-center gap-2">
                           <Clock size={13} />
-                          <span>เริ่ม: {job.startDate ? new Date(job.startDate).toLocaleDateString('th-TH') : 'ยืดหยุ่น'}</span>
+                          <span>
+                            {isFood
+                              ? `คาดว่าถึงใน ${job.etaMinutes || 25} นาที · ${job.vehicleType === 'car' ? 'รถยนต์' : 'มอเตอร์ไซค์ไรเดอร์'}`
+                              : `เริ่ม: ${job.startDate ? new Date(job.startDate).toLocaleDateString('th-TH') : 'ยืดหยุ่น'}`}
+                          </span>
                         </div>
                         <div className="flex items-center gap-2">
                           <MapPin size={13} />
-                          <span>ลูกค้า: {job.guestEmail || job.uid}</span>
+                          <span>
+                            {isFood
+                              ? `จุดส่ง: ${job.dropoffLocation || 'ที่พักลูกค้าในเครือ TERA'} (${job.guestEmail || job.customerEmail || job.uid || 'Guest'})`
+                              : `ลูกค้า: ${job.guestEmail || job.uid}`}
+                          </span>
                         </div>
                         {job.assignedStaff && (
                           <div className="flex items-center gap-2 text-ink font-semibold">
                             <UserCheck size={13} className="text-accent" />
-                            <span>ผู้รับผิดชอบ: {job.assignedStaff}</span>
+                            <span>{isFood ? 'ไรเดอร์ผู้รับงาน:' : 'ผู้รับผิดชอบ:'} {job.assignedStaff}</span>
                           </div>
                         )}
                       </div>
@@ -348,37 +524,43 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
                         <button
                           type="button"
                           disabled={!isOnline || busyJobId === job.id}
-                          onClick={() => handleUpdateStatus(job.id, 'confirmed', true)}
+                          onClick={() => handleUpdateStatus(job, 'confirmed', true)}
                           className="w-full bg-accent hover:opacity-90 disabled:opacity-45 text-white text-xs font-semibold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-opacity cursor-pointer"
                         >
                           <UserCheck size={14} />
-                          <span>{isOnline ? 'รับงานและมอบหมายให้ฉัน' : 'กรุณาเปิดสถานะพร้อมรับงาน'}</span>
+                          <span>
+                            {isOnline
+                              ? isFood
+                                ? 'รับงานส่งอาหารนี้'
+                                : 'รับงานและมอบหมายให้ฉัน'
+                              : 'กรุณาเปิดสถานะพร้อมรับงาน'}
+                          </span>
                         </button>
                       ) : isMyJob ? (
                         job.status !== 'in-progress' ? (
                           <button
                             type="button"
                             disabled={busyJobId === job.id}
-                            onClick={() => handleUpdateStatus(job.id, 'in-progress')}
+                            onClick={() => handleUpdateStatus(job, 'in-progress')}
                             className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-xs font-semibold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
                           >
                             <Play size={14} />
-                            <span>เริ่มให้บริการ</span>
+                            <span>{isFood ? 'รับอาหารแล้ว / กำลังไปส่ง' : 'เริ่มให้บริการ'}</span>
                           </button>
                         ) : (
                           <button
                             type="button"
                             disabled={busyJobId === job.id}
-                            onClick={() => handleUpdateStatus(job.id, 'completed')}
+                            onClick={() => handleUpdateStatus(job, 'completed')}
                             className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
                           >
                             <CheckCircle2 size={14} />
-                            <span>ปิดงานเสร็จสิ้น</span>
+                            <span>{isFood ? 'ส่งอาหารสำเร็จ' : 'ปิดงานเสร็จสิ้น'}</span>
                           </button>
                         )
                       ) : (
                         <div className="text-xs text-center text-muted py-2 border border-border rounded-xl bg-bg">
-                          มอบหมายให้ผู้ให้บริการท่านอื่นแล้ว
+                          มอบหมายให้ผู้ให้บริการ/ไรเดอร์ท่านอื่นแล้ว
                         </div>
                       )}
                     </div>
@@ -428,21 +610,21 @@ const ProviderPortal: React.FC<ProviderPortalProps> = ({ user, reservations }) =
                     <button
                       type="button"
                       disabled={busyJobId === job.id}
-                      onClick={() => handleUpdateStatus(job.id, 'in-progress')}
+                      onClick={() => handleUpdateStatus(job, 'in-progress')}
                       className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2.5 px-5 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                     >
                       <Play size={14} />
-                      <span>เริ่มให้บริการ</span>
+                      <span>{isFoodJob(job) ? 'รับอาหารแล้ว / กำลังไปส่ง' : 'เริ่มให้บริการ'}</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled={busyJobId === job.id}
-                      onClick={() => handleUpdateStatus(job.id, 'completed')}
+                      onClick={() => handleUpdateStatus(job, 'completed')}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 px-5 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                     >
                       <CheckCircle2 size={14} />
-                      <span>ปิดงานเสร็จสิ้น</span>
+                      <span>{isFoodJob(job) ? 'ส่งอาหารสำเร็จ' : 'ปิดงานเสร็จสิ้น'}</span>
                     </button>
                   )}
                 </div>

@@ -23,6 +23,7 @@ interface CatalogProps {
 
 const categories = [
   { id: 'all', label: 'ทั้งหมด (All)' },
+  { id: 'food', label: 'สั่งอาหารและไรเดอร์ (Food)' },
   { id: 'property', label: 'ที่พักแนะนำ (Stays)' },
   { id: 'housekeeping', label: 'ดูแลบ้านและซักรีด' },
   { id: 'tours', label: 'รับส่ง เชฟ และบริการพิเศษ' },
@@ -39,7 +40,7 @@ const Catalog: React.FC<CatalogProps> = ({
 }) => {
   const [selectedBreakdown, setSelectedBreakdown] = useState<Service | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeCategory, setActiveCategory] = useState<'all' | 'property' | 'housekeeping' | 'tours'>('all');
+  const [activeCategory, setActiveCategory] = useState<'all' | 'food' | 'property' | 'housekeeping' | 'tours'>('all');
 
   const filteredProperties = PROPERTIES.filter(
     (property) =>
@@ -55,11 +56,14 @@ const Catalog: React.FC<CatalogProps> = ({
     if (!matchesSearch) return false;
 
     if (activeCategory === 'all') return true;
+    if (activeCategory === 'food') {
+      return ['food-01', 'chef-01'].includes(service.id);
+    }
     if (activeCategory === 'housekeeping') {
       return ['hsk-01', 'laundry-01', 'pest-01', 'garden-01'].includes(service.id);
     }
     if (activeCategory === 'tours') {
-      return ['shuttle-01', 'chef-01', 'concierge-01'].includes(service.id);
+      return ['food-01', 'shuttle-01', 'chef-01', 'concierge-01'].includes(service.id);
     }
     if (activeCategory === 'property') {
       return ['maint-01', 'pool-01', 'tech-01', 'concierge-01'].includes(service.id);

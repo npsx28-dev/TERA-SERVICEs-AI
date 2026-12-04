@@ -37,7 +37,10 @@ const WeatherWidget: React.FC = () => {
     axios
       .get<WeatherAdvisory>('/api/weather/advisory', { params: { city: selectedCity } })
       .then((res) => {
-        if (active) setAdvisory(res.data);
+        if (active) {
+          const d = res.data;
+          setAdvisory(d && typeof d === 'object' && typeof d.temperatureC === 'number' ? d : null);
+        }
       })
       .catch(() => {
         if (active) setAdvisory(null);

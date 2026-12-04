@@ -116,6 +116,7 @@ export default function App() {
     emailVerified: true
   } as User);
   const [reservations, setReservations] = useState<any[]>([]);
+  const [deliveryOrders, setDeliveryOrders] = useState<any[]>([]);
   const [partnerListings, setPartnerListings] = useState<any[]>([]); // New state
   const [services, setServices] = useState<any[]>(SERVICES);
   const [marketplaceConfig, setMarketplaceConfig] = useState<any>(null);
@@ -532,10 +533,33 @@ export default function App() {
 
     fetchConfig();
     fetchDynamicPrices();
-    
+
+    const fetchDeliveryOrders = async () => {
+      try {
+        const res = await axios.get<{ orders: any[] }>('/api/delivery/orders');
+        if (Array.isArray(res.data?.orders)) {
+          setDeliveryOrders(res.data.orders);
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+    };
+    fetchDeliveryOrders();
+
     // Refresh prices every 30 seconds
     const interval = setInterval(fetchDynamicPrices, 30000);
     return () => clearInterval(interval);
+  }, []);
+
+  const refreshDeliveryOrders = useCallback(async () => {
+    try {
+      const res = await axios.get<{ orders: any[] }>('/api/delivery/orders');
+      if (Array.isArray(res.data?.orders)) {
+        setDeliveryOrders(res.data.orders);
+      }
+    } catch {
+      // Non-blocking fallback
+    }
   }, []);
 
   const startSpeechRecognition = async (lang: string, onResult: (text: string) => void) => {
@@ -767,7 +791,12 @@ export default function App() {
     }
   };
 
-  const handleCheckout = async (serviceId: string, method: 'card' | 'paypal' | 'crypto' | 'promptpay' | 'wise' = 'card', cryptoCurrency?: 'BTC' | 'ETH' | 'USDT') => {
+  const handleCheckout = async (
+    serviceId: string,
+    method: 'card' | 'paypal' | 'crypto' | 'promptpay' | 'wise' = 'card',
+    cryptoCurrency?: 'BTC' | 'ETH' | 'USDT',
+    extraMeta?: Record<string, any>
+  ) => {
     if (!user) {
       alert("Please login to book a service.");
       return;
@@ -787,6 +816,38 @@ export default function App() {
     
     const startDate = new Date().toISOString();
     const endDate = new Date(new Date().getTime() + 3600000).toISOString(); // 1 hour later
+    const isFoodDelivery = serviceId === 'food-01' || extraMeta?.category === 'food_delivery';
+
+    let createdDeliveryOrder: any = null;
+    if (isFoodDelivery) {
+      try {
+        const deliveryRes = await axios.post<{ success: boolean; order: any }>('/api/delivery/orders', {
+          serviceId,
+          serviceName: extraMeta?.orderItems ? `Food Delivery: ${extraMeta.orderItems}` : service.name,
+          deliveryChannel: extraMeta?.deliveryChannel || 'tera_rider',
+          restaurantName: extraMeta?.restaurantName || 'TERA Partner Kitchen',
+          orderItems: extraMeta?.orderItems || 'ชุดอาหารแนะนำส่งถึงที่พัก',
+          dropoffLocation: extraMeta?.dropoffLocation || 'ที่พักลูกค้าในเครือ TERA',
+          vehicleType: extraMeta?.vehicleType || 'motorbike',
+          customerEmail: user.email,
+          partnerId: user.uid,
+          amount: Number.isFinite(amount) && amount > 0 ? amount : 15,
+        });
+        createdDeliveryOrder = deliveryRes.data?.order || null;
+        if (createdDeliveryOrder) {
+          setDeliveryOrders((prev) => [createdDeliveryOrder, ...prev.filter((o) => o.id !== createdDeliveryOrder.id)]);
+        }
+      } catch (err) {
+        console.warn("Delivery dispatch API sync failed:", err);
+      }
+    }
+
+    const reservationExtraFields = extraMeta
+      ? {
+          ...extraMeta,
+          ...(createdDeliveryOrder?.id ? { deliveryOrderId: createdDeliveryOrder.id, trackingCode: createdDeliveryOrder.trackingCode } : {}),
+        }
+      : {};
 
     // Handle Wise Payment (International Transfer / Wise App)
     if (method === 'wise') {
@@ -807,14 +868,23 @@ export default function App() {
             coHost: amount * 0.2,
             agent: amount * 0.1
           },
+          ...reservationExtraFields,
           createdAt: serverTimestamp(),
           uid: user.uid
         };
-        const docRef = await addDoc(collection(db, "reservations"), resData);
-        const reservationWithId = { id: docRef.id, ...resData };
-        setConfirmedReservation(reservationWithId);
+        if (db) {
+          const docRef = await addDoc(collection(db, "reservations"), resData);
+          setConfirmedReservation({ id: docRef.id, ...resData });
+        } else {
+          setConfirmedReservation({ id: createdDeliveryOrder?.id || `wise_${Date.now()}`, ...resData });
+        }
         setShowConfirmation(true);
-        triggerSimulatedSMS(`🌐 Wise Booking Created for ${service.name}. Complete transfer via Wise App to finalize.`, 'TERA Booking Desk');
+        triggerSimulatedSMS(
+          isFoodDelivery
+            ? `🛵 คำสั่งส่งอาหาร ${createdDeliveryOrder?.trackingCode || ''} ถูกส่งไปยังกระดานไรเดอร์แล้ว กำลังรอคนขับรับงานค่ะ`
+            : `🌐 Wise Booking Created for ${service.name}. Complete transfer via Wise App to finalize.`,
+          'TERA Dispatch Desk'
+        );
         return;
       } catch (err) {
         console.error("Wise booking initialization failed:", err);
@@ -840,14 +910,23 @@ export default function App() {
             coHost: amount * 0.2,
             agent: amount * 0.1
           },
+          ...reservationExtraFields,
           createdAt: serverTimestamp(),
           uid: user.uid
         };
-        const docRef = await addDoc(collection(db, "reservations"), resData);
-        const reservationWithId = { id: docRef.id, ...resData };
-        setConfirmedReservation(reservationWithId);
+        if (db) {
+          const docRef = await addDoc(collection(db, "reservations"), resData);
+          setConfirmedReservation({ id: docRef.id, ...resData });
+        } else {
+          setConfirmedReservation({ id: createdDeliveryOrder?.id || `pp_${Date.now()}`, ...resData });
+        }
         setShowConfirmation(true);
-        triggerSimulatedSMS(`🎉 PromptPay Booking Confirmed: ${service.name}.`, 'TERA Booking Desk');
+        triggerSimulatedSMS(
+          isFoodDelivery
+            ? `🛵 ชำระ PromptPay สำเร็จ! ออเดอร์อาหาร ${createdDeliveryOrder?.trackingCode || ''} ส่งถึงไรเดอร์และพาร์ทเนอร์จัดส่งแล้ว`
+            : `🎉 PromptPay Booking Confirmed: ${service.name}.`,
+          'TERA Dispatch Desk'
+        );
         return;
       } catch (err) {
         console.error("PromptPay booking failed:", err);
@@ -895,7 +974,7 @@ export default function App() {
     }
 
     try {
-      // 1. Create a pending reservation in Firestore
+      // 1. Create a pending reservation in Firestore (if Firestore client is configured)
       const resData = {
         serviceId,
         serviceName: service.name,
@@ -910,11 +989,16 @@ export default function App() {
           coHost: amount * 0.2,
           agent: amount * 0.1
         },
+        ...reservationExtraFields,
         createdAt: serverTimestamp(),
         uid: user.uid
       };
       
-      const docRef = await addDoc(collection(db, "reservations"), resData);
+      let reservationDocId = createdDeliveryOrder?.id || `res_${Date.now()}`;
+      if (db) {
+        const docRef = await addDoc(collection(db, "reservations"), resData);
+        reservationDocId = docRef.id;
+      }
 
       // 2. Create Stripe Checkout Session
       const res = await axios.post<{ id: string; url: string; hangoutLink: string }>('/api/create-checkout-session', {
@@ -924,19 +1008,28 @@ export default function App() {
         guestEmail: user.email,
         startDate,
         endDate,
-        successUrl: `${window.location.origin}/?status=success&rid=${docRef.id}`,
+        successUrl: `${window.location.origin}/?status=success&rid=${reservationDocId}`,
         cancelUrl: `${window.location.origin}/?status=cancel`,
       });
 
       // Update reservation with Meet link
-      if (res.data.hangoutLink) {
-        await updateDoc(doc(db, "reservations", docRef.id), { hangoutLink: res.data.hangoutLink });
+      if (res.data.hangoutLink && db) {
+        await updateDoc(doc(db, "reservations", reservationDocId), { hangoutLink: res.data.hangoutLink });
       }
 
       if (res.data.url) {
         window.location.href = res.data.url;
       }
     } catch (error) {
+      if (isFoodDelivery && createdDeliveryOrder) {
+        setConfirmedReservation({ id: createdDeliveryOrder.id, ...createdDeliveryOrder });
+        setShowConfirmation(true);
+        triggerSimulatedSMS(
+          `🛵 ส่งคำสั่งอาหาร ${createdDeliveryOrder.trackingCode} เข้าคิวไรเดอร์แล้ว (ชำระปลายทาง/รอระบบบัตร)`,
+          'TERA Food Dispatch'
+        );
+        return;
+      }
       console.error("Checkout failed:", error);
       alert("Failed to initiate booking. Please ensure Stripe is configured and try again.");
     }
@@ -1181,8 +1274,8 @@ export default function App() {
                 },
                 {
                   id: 'provider' as const,
-                  title: 'โหมดผู้ให้บริการ · Provider',
-                  desc: 'กระดานรับงานภาคสนาม และค่าตอบแทน',
+                  title: 'โหมดผู้ให้บริการและไรเดอร์ · Provider & Driver',
+                  desc: 'กระดานรับงานส่งอาหาร คนขับ Grab/TERA และค่าตอบแทน',
                   defaultTab: 'provider',
                   icon: Briefcase,
                 },
@@ -1244,7 +1337,7 @@ export default function App() {
                 ]
               : userRole === 'provider'
                 ? [
-                    { id: 'provider', label: 'กระดานรับงาน', icon: Briefcase },
+                    { id: 'provider', label: 'กระดานรับงาน & ไรเดอร์', icon: Briefcase },
                     { id: 'dashboard', label: 'ภาพรวมระบบ', icon: LayoutDashboard },
                     { id: 'profile', label: 'โปรไฟล์', icon: UserIcon },
                   ]
@@ -1301,7 +1394,13 @@ export default function App() {
           {/* Active Workspace Viewport */}
           <div className="w-full rounded-3xl border border-[#ECC8D4] dark:border-border/90 bg-[#FFF8F9]/90 dark:bg-[#151038]/85 backdrop-blur-md p-4 sm:p-8 shadow-sm dark:shadow-[0_18px_50px_rgba(4,2,18,0.6)]">
             {activeTab === 'provider' && (
-              <ProviderPortal user={user} reservations={reservations} />
+              <ProviderPortal
+                user={user}
+                reservations={reservations}
+                deliveryOrders={deliveryOrders}
+                onRefreshDeliveryOrders={refreshDeliveryOrders}
+                onNotifyCustomerSms={triggerSimulatedSMS}
+              />
             )}
 
             {activeTab === 'assistant' && (

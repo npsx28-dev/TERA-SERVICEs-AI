@@ -1,0 +1,23 @@
+{
+  "hosting": {
+    "site": "teraservice-app",
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      ".firebaserc",
+      "**/.*",
+      "**/node_modules/**",
+      "server.cjs",
+      "src/**",
+      "server/**",
+      "*.ts",
+      "*.mts"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

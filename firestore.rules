@@ -42,7 +42,7 @@ service cloud.firestore {
         && data.partnerId is string
         && data.partnerId.size() >= 1 && data.partnerId.size() <= 128
         && data.partnerId.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.provider in ['agoda', 'booking', 'your_rentals', 'ical']
+        && data.provider in ['agoda', 'booking', 'your_rentals', 'ical', 'grab_delivery', 'lineman_delivery', 'foodpanda_delivery']
         && data.propertyId is string
         && data.propertyId.size() >= 1 && data.propertyId.size() <= 128
         && data.propertyName is string

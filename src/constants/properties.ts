@@ -170,6 +170,15 @@ export const SERVICES = [
     }
   },
   { 
+    id: 'food-01', name: 'Food Delivery', icon: '🛵', description: 'Order meals & rider dispatch (TERA / Grab)',
+    packages: {
+      basic: { price: '$15', duration: '25m', staff: '1 Rider', addons: 'TERA Rider / Grab Bridge', notes: 'Local dishes to your stay' },
+      standard: { price: '$35', duration: '35m', staff: '1 Rider', addons: 'Multi-restaurant + Priority', notes: 'Hot & fresh express delivery' },
+      premium: { price: '$65', duration: '45m', staff: '1 Car Driver', addons: 'Villa Feast & Groceries', notes: 'Full table spread + drinks' },
+      custom: { price: 'Contact', duration: 'Flexible', staff: 'Flexible', addons: 'Custom restaurant request', notes: 'Tailored order & routing' }
+    }
+  },
+  { 
     id: 'concierge-01', name: 'Concierge', icon: '🛎️', description: 'Personal help',
     packages: {
       basic: { price: '$30', duration: '1h', staff: '1', addons: 'Basic assist', notes: 'Standard' },

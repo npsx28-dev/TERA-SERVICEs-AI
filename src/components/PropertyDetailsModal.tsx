@@ -64,7 +64,10 @@ const PropertyDetailsModal: React.FC<PropertyDetailsModalProps> = ({ property, o
         },
       })
       .then((res) => {
-        if (active) setWeatherAdvisory(res.data);
+        if (active) {
+          const d = res.data;
+          setWeatherAdvisory(d && typeof d === 'object' && typeof d.temperatureC === 'number' ? d : null);
+        }
       })
       .catch(() => {
         if (active) setWeatherAdvisory(null);

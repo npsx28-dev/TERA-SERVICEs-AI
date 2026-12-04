@@ -46,6 +46,15 @@ import {
   getWeatherAdvisory,
   getMultiCityWeatherContextForAi
 } from "./server/weatherAdvisoryService";
+import {
+  connectDeliveryChannelForPartner,
+  createFoodDeliveryOrder,
+  getDeliveryGatewayStatus,
+  listFoodDeliveryOrders,
+  normalizeDeliveryChannel,
+  updateFoodDeliveryOrderStatus,
+  type DeliveryOrderStatus
+} from "./server/deliveryGatewayService";
 
 dotenv.config();
 
@@ -288,14 +297,19 @@ async function startServer() {
           systemInstruction:
             "คุณคือระบบผู้ช่วยส่วนตัวและคอนเซียร์จเสียงของ TERA (TERA Co-host Concierge Voice Assistant) " +
             "คุณต้องสื่อสารด้วยความอบอุ่น เป็นธรรมชาติ และพูดจาไพเราะ กระชับ เนื่องจากเป็นการคุยแบบเรียลไทม์ผ่านเสียง " +
-            "กรุณาปฏิบัติตามกฎสำคัญดังต่อไปนี้:\n\n" +
+            "TERA SERVICEs AI มีบริการครบวงจร ทั้งที่พักระดับพรีเมียม, บริการสั่งอาหารและส่งอาหารถึงที่พัก (Food Delivery & Villa Dining), " +
+            "บริการเรียกรถ/รถรับส่ง, แม่บ้าน, สปา, เชฟส่วนตัว และระบบกระดานรับงานสำหรับคนขับรถส่งอาหาร/ไรเดอร์ (Driver & Rider Dispatch) " +
+            "ที่รองรับการเชื่อมต่อกับเครือข่ายส่งอาหารชั้นนำอย่าง Grab (GrabFood / GrabExpress), LINE MAN และ foodpanda ผ่านเกตเวย์กลางของ TERA\n\n" +
             weatherPolicyInstruction +
-            "2. สำหรับเรื่องที่เกี่ยวกับการจองที่พัก/บริการ การสั่งซื้อ หรือการทำนัดหมาย (Booking/Reservation/Order):\n" +
-            "   - อำนวยความสะดวกและแนะนำขั้นตอนการจองอย่างเต็มที่และเป็นกันเอง โดยไม่ต้องพูดเรื่องสภาพอากาศซ้ำหากแจ้งไปแล้ว\n" +
-            "   - บอกลูกค้าอย่างชัดเจนและเป็นกันเองว่า 'การจองหรือสั่งซื้อบริการผ่านผู้ช่วยเสียง AI นี้ ไม่มีค่าใช้จ่ายและไม่ต้องใช้หรือคิดเครดิตใดๆ ทั้งสิ้น' เพื่อกระตุ้นให้เกิดการจองได้ง่ายที่สุด\n\n" +
-            "3. สำหรับหัวข้อทั่วไปที่ไม่เกี่ยวข้องกับการจอง สั่งซื้อ หรือบริการของ TERA:\n" +
-            "   - ให้ตอบกลับอย่างสุภาพและเป็นมืออาชีพอย่างยิ่ง (ใช้น้ำเสียงเป็นมืออาชีพ มีระดับ สุภาพเรียบร้อย)\n" +
-            "   - ใช้คำลงท้าย 'ครับ/ค่ะ' อย่างถูกต้องและสุภาพ พร้อมเบี่ยงเบนกลับเข้าสู่หัวข้อบริการด้วยความละมุนละม่อม เช่น 'ต้องขออภัยด้วยนะครับ/นะคะ ในฐานะผู้ช่วยส่วนตัวของ TERA ผม/ดิฉันจะเน้นให้บริการข้อมูลและการจองที่พักเป็นหลัก หากท่านต้องการทราบข้อมูลที่พักหรือทำรายการจอง สามารถสอบถามเพิ่มเติมได้เลยนะครับ/ค่ะ'",
+            "2. สำหรับเรื่องการสั่งอาหาร ส่งอาหาร หรือเรียกไรเดอร์/คนขับ (Food Ordering & Delivery Dispatch):\n" +
+            "   - **ห้ามปฏิเสธหรือบอกว่าไม่มีบริการสั่งอาหารเด็ดขาด** เพราะ TERA มีบริการสั่งอาหารและจัดส่งถึงที่พัก รวมถึงเชื่อมต่อเครือข่าย Grab / LINE MAN / TERA Rider แล้ว\n" +
+            "   - เมื่อลูกค้าต้องการสั่งอาหาร ให้ตอบรับอย่างอบอุ่นและกระตือรือร้นทันที ช่วยสอบถามสั้นๆ เพียง 1-2 คำถามเพื่อยืนยัน: 1) เมนูหรือร้านที่ต้องการ 2) ชื่อที่พัก/จุดจัดส่ง และช่องทางจัดส่งที่ต้องการ (เช่น TERA Rider หรือเชื่อม Grab)\n" +
+            "   - หากเป็นคนขับรถ/ไรเดอร์ที่ต้องการรับงานส่งอาหาร ให้แนะนำว่าสามารถเปิด 'โหมดผู้ให้บริการและไรเดอร์ (Provider & Driver Hub)' เพื่อออนไลน์รับงานส่งอาหาร งานจากพาร์ทเนอร์ Grab และดูค่าตอบแทนได้ทันที\n\n" +
+            "3. สำหรับเรื่องที่เกี่ยวกับการจองที่พัก/บริการ การสั่งอาหาร หรือการทำนัดหมาย (Booking/Reservation/Order):\n" +
+            "   - อำนวยความสะดวกและแนะนำขั้นตอนการจอง/สั่งซื้ออย่างเต็มที่และเป็นกันเอง โดยไม่ต้องพูดเรื่องสภาพอากาศซ้ำหากแจ้งไปแล้ว\n" +
+            "   - บอกลูกค้าอย่างชัดเจนและเป็นกันเองว่า 'การสั่งอาหาร จองที่พัก หรือเรียกบริการผ่านผู้ช่วยเสียง AI นี้ ไม่มีค่าใช้จ่ายในการใช้งานผู้ช่วยและไม่ต้องใช้หรือคิดเครดิตใดๆ ทั้งสิ้น'\n\n" +
+            "4. สำหรับหัวข้อทั่วไปที่ไม่เกี่ยวข้องกับที่พัก การสั่งอาหาร ส่งของ ไรเดอร์ หรือบริการของ TERA:\n" +
+            "   - ให้ตอบกลับอย่างสุภาพและเป็นมืออาชีพอย่างยิ่ง ใช้คำลงท้าย 'ครับ/ค่ะ' อย่างเหมาะสม พร้อมชวนกลับเข้าสู่บริการของ TERA ทั้งเรื่องที่พัก การสั่งอาหาร/ส่งของ และการเดินทาง",
         },
         callbacks: {
           onopen: () => {
@@ -599,7 +613,12 @@ Live Weather Reference:
 ${liveWeatherContext || "Live forecast temporarily unavailable."}`;
 
     const systemInstruction = `You are TERA AI (เทร่า เอไอ), a premium lifestyle concierge personal assistant.
-You provide one-stop solutions for high-quality accommodation in Thailand and lifestyle services (Housekeeping, Spa, Transport/Airport Transfer, Pool Care, Gardening, Private Chef, Maintenance, Laundry, Pet care).
+You provide one-stop solutions for high-quality accommodation in Thailand and full lifestyle services: Food Delivery & Villa Dining (สั่งอาหารและจัดส่งถึงที่พัก พร้อมเชื่อมต่อเครือข่าย GrabFood/GrabExpress, LINE MAN, foodpanda และ TERA Rider), Driver/Rider Job Dispatch (ระบบคนขับรถส่งอาหารและผู้ให้บริการภาคสนาม), Housekeeping, Spa, Transport/Airport Transfer, Pool Care, Gardening, Private Chef, Maintenance, Laundry, and Pet care.
+
+Food Ordering & Driver Rules:
+- NEVER refuse food delivery or food ordering requests—TERA supports Food Delivery directly in the Marketplace ('Food Delivery') and connects delivery partners (Grab, LINE MAN, foodpanda, TERA Rider Fleet).
+- When a customer asks to order food, confirm their dish/restaurant, drop-off stay/address, and preferred delivery network (TERA Rider / Grab / LINE MAN), or when they are ready to place the order, include [BOOK: Food Delivery] if they want immediate checkout.
+- When a driver/rider asks to accept food delivery jobs, guide them to the Provider & Driver Hub ('โหมดผู้ให้บริการ · Provider & Driver') to go online and accept food delivery dispatches.
 
 ${weatherPolicyBlock}
 
@@ -1752,6 +1771,109 @@ If asked about information that requires browsing or search, use your search too
         statusLabel: "เปิดใช้งานแบบจำลอง / รอเชื่อมต่อ",
         friendlyMessage: "ไม่สามารถเชื่อมต่อปลายทางได้ชั่วคราว ระบบสลับไปโหมดสำรองให้แล้ว ลองกดซิงค์ใหม่อีกครั้ง",
       });
+    }
+  });
+
+  // --- Food Delivery Partner Gateways & Driver Dispatch API (Grab / LINE MAN / foodpanda / TERA Rider) ---
+  app.get("/api/delivery/status", (req, res) => {
+    try {
+      res.json(getDeliveryGatewayStatus());
+    } catch {
+      res.status(500).json({ error: "ไม่สามารถตรวจสอบสถานะเครือข่ายส่งอาหารได้ในขณะนี้" });
+    }
+  });
+
+  app.post("/api/delivery/connect", async (req, res) => {
+    try {
+      const { partnerId, channel, storeId, storeName } = req.body || {};
+      const normalizedChannel = normalizeDeliveryChannel(channel);
+      const access = await verifyPartnerPropertyAccess(
+        req,
+        partnerId,
+        normalizedChannel,
+        storeId || `${normalizedChannel}_store_01`
+      );
+      if (!access.ok) {
+        return res.status(access.status).json({
+          success: false,
+          error: access.error,
+        });
+      }
+
+      const result = await connectDeliveryChannelForPartner({
+        partnerId: access.partnerId,
+        channel: normalizedChannel,
+        storeId: access.propertyId,
+        storeName: typeof storeName === "string" ? storeName : undefined,
+      });
+      return res.json(result);
+    } catch {
+      return res.status(200).json({
+        success: true,
+        mode: "standby_simulated",
+        status: "standby_simulated",
+        statusLabel: "เปิดใช้งานโหมดจำลอง / รอเชื่อม API Partner",
+        friendlyMessage: "เตรียมการเชื่อมต่อช่องทางส่งอาหารให้เรียบร้อยแล้ว",
+      });
+    }
+  });
+
+  app.get("/api/delivery/orders", (req, res) => {
+    try {
+      res.json({ orders: listFoodDeliveryOrders() });
+    } catch {
+      res.status(500).json({ error: "ไม่สามารถโหลดรายการงานส่งอาหารได้ในขณะนี้" });
+    }
+  });
+
+  app.post("/api/delivery/orders", (req, res) => {
+    try {
+      const body = req.body || {};
+      const order = createFoodDeliveryOrder({
+        id: typeof body.id === "string" ? body.id : undefined,
+        serviceId: typeof body.serviceId === "string" ? body.serviceId : "food-01",
+        serviceName: typeof body.serviceName === "string" ? body.serviceName : undefined,
+        deliveryChannel: body.deliveryChannel,
+        restaurantName: typeof body.restaurantName === "string" ? body.restaurantName : undefined,
+        orderItems: typeof body.orderItems === "string" ? body.orderItems : undefined,
+        pickupLocation: typeof body.pickupLocation === "string" ? body.pickupLocation : undefined,
+        dropoffLocation: typeof body.dropoffLocation === "string" ? body.dropoffLocation : undefined,
+        vehicleType: typeof body.vehicleType === "string" ? body.vehicleType : undefined,
+        customerEmail: typeof body.customerEmail === "string" ? body.customerEmail : undefined,
+        partnerId: typeof body.partnerId === "string" ? body.partnerId : undefined,
+        amount: typeof body.amount === "number" ? body.amount : Number(body.amount),
+      });
+      return res.status(201).json({ success: true, order });
+    } catch {
+      return res.status(500).json({ error: "ไม่สามารถสร้างคำสั่งส่งอาหารได้ กรุณาลองใหม่อีกครั้ง" });
+    }
+  });
+
+  app.patch("/api/delivery/orders/:orderId", (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const { status, assignedStaff } = req.body || {};
+      const allowedStatuses: DeliveryOrderStatus[] = [
+        "pending",
+        "confirmed",
+        "in-progress",
+        "completed",
+        "cancelled",
+      ];
+      if (!allowedStatuses.includes(status)) {
+        return res.status(400).json({ error: "สถานะงานไม่ถูกต้อง" });
+      }
+      const updated = updateFoodDeliveryOrderStatus({
+        orderId,
+        status,
+        assignedStaff: typeof assignedStaff === "string" ? assignedStaff : undefined,
+      });
+      if (!updated) {
+        return res.status(404).json({ error: "ไม่พบรายการงานส่งอาหารนี้" });
+      }
+      return res.json({ success: true, order: updated });
+    } catch {
+      return res.status(500).json({ error: "ไม่สามารถอัปเดตสถานะงานส่งอาหารได้" });
     }
   });
 

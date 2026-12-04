@@ -49,11 +49,11 @@ export const PlatformOverviewSection: React.FC<LandingSectionsProps> = ({
     },
     {
       index: '03',
-      title: 'Field Provider Dispatch',
-      roleLabel: 'Provider Mode',
+      title: 'Field Provider & Rider Dispatch',
+      roleLabel: 'Provider & Driver Mode',
       description:
-        'Coordinate housekeeping, shuttle transfers, pool care, gardening, and property maintenance schedules directly from confirmed reservations in real time.',
-      cta: 'Open Provider Board',
+        'Coordinate food delivery riders, Grab/LINE MAN dispatch bridges, shuttle transfers, housekeeping, and property maintenance directly from live orders in real time.',
+      cta: 'Open Provider & Driver Board',
       tab: 'provider',
       role: 'provider' as const,
       accentLine: 'from-[#C084FC] to-[#38BDF8]',
@@ -289,8 +289,8 @@ export const ConnectedEcosystemSection: React.FC<LandingSectionsProps> = ({
       iconTone: 'bg-purple-100/80 dark:bg-[#C084FC]/20 text-[#9333EA] dark:text-[#C084FC]',
     },
     {
-      name: 'Agoda, Booking.com & Your.Rentals',
-      detail: 'Partner OTA gateway connections and iCal calendar conflict syncing.',
+      name: 'Agoda, Booking.com, Your.Rentals & Grab',
+      detail: 'Partner OTA property sync plus GrabFood, LINE MAN & TERA Rider delivery connectors.',
       tab: 'partner',
       role: 'partner' as const,
       icon: CalendarSync,

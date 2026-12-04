@@ -59,7 +59,15 @@ const HeroSection: React.FC<HeroSectionProps> = ({
     axios
       .get<WeatherAdvisory>('/api/weather/advisory', { params: { city: 'Phuket' } })
       .then((res) => {
-        if (active) setWeather(res.data);
+        if (
+          active &&
+          res.data &&
+          typeof res.data === 'object' &&
+          typeof res.data.temperatureC === 'number' &&
+          typeof res.data.city === 'string'
+        ) {
+          setWeather(res.data);
+        }
       })
       .catch(() => {
         // Non-blocking fallback
@@ -370,17 +378,17 @@ const HeroSection: React.FC<HeroSectionProps> = ({
                   </div>
 
                   {/* Clean Voice & Language Control Bar Under Robot */}
-                  <div className="mt-3 px-3 py-2 glass-card rounded-full border border-[#ECC8D4] dark:border-[#C084FC]/35 shadow-[0_8px_22px_rgba(225,29,116,0.1)] flex items-center justify-between gap-2 max-w-[260px] w-full">
+                  <div className="mt-3 px-3.5 py-2 glass-card rounded-full border border-[#ECC8D4] dark:border-[#C084FC]/35 shadow-[0_8px_22px_rgba(225,29,116,0.1)] flex items-center justify-between gap-2.5 w-auto min-w-[275px] max-w-[320px]">
                     <button
                       type="button"
                       onClick={() => onOpenWorkspaceTab('assistant', 'customer')}
-                      className="min-w-0 pl-1 text-left cursor-pointer hover:opacity-80 transition-opacity"
+                      className="shrink-0 pl-1 text-left cursor-pointer hover:opacity-80 transition-opacity"
                     >
-                      <div className="text-[11px] font-bold text-[#E11D74] dark:text-[#FF7AC6] truncate leading-tight">
+                      <div className="text-[11px] font-bold text-[#E11D74] dark:text-[#FF7AC6] whitespace-nowrap leading-tight">
                         TERA AI
                       </div>
-                      <div className="text-[10px] text-muted truncate leading-tight">
-                        {speaking ? 'แตะเพื่อหยุด' : 'คุยเสียง'}
+                      <div className="text-[10px] text-muted whitespace-nowrap leading-tight">
+                        {speaking ? 'แตะเพื่อหยุด' : 'ผู้ช่วยเสียง'}
                       </div>
                     </button>
 

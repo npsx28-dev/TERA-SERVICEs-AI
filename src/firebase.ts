@@ -24,6 +24,8 @@ const firebaseConfigJson = (loadedFileConfig?.default ?? loadedFileConfig ?? {})
   messagingSenderId?: string;
   appId?: string;
   firestoreDatabaseId?: string;
+  measurementId?: string;
+  recaptchaSiteKey?: string;
 };
 
 const viteEnv = ((import.meta as any).env ?? {}) as Record<string, string | undefined>;
@@ -34,7 +36,13 @@ const firebaseConfig = {
   storageBucket: viteEnv.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfigJson.storageBucket || '',
   messagingSenderId: viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfigJson.messagingSenderId || '',
   appId: viteEnv.VITE_FIREBASE_APP_ID || firebaseConfigJson.appId || '',
+  ...(viteEnv.VITE_FIREBASE_MEASUREMENT_ID || firebaseConfigJson.measurementId
+    ? { measurementId: viteEnv.VITE_FIREBASE_MEASUREMENT_ID || firebaseConfigJson.measurementId }
+    : {}),
 };
+
+export const recaptchaSiteKey =
+  viteEnv.VITE_RECAPTCHA_SITE_KEY || firebaseConfigJson.recaptchaSiteKey || '';
 
 const firestoreDatabaseId =
   viteEnv.VITE_FIREBASE_DATABASE_ID || firebaseConfigJson.firestoreDatabaseId || '';

@@ -4,7 +4,15 @@ import type { Request } from 'express';
 import admin from 'firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
 
-export type SupportedOtaChannel = 'agoda' | 'booking' | 'your_rentals' | 'ical';
+export type SupportedOtaChannel =
+  | 'agoda'
+  | 'booking'
+  | 'your_rentals'
+  | 'ical'
+  | 'grab_delivery'
+  | 'lineman_delivery'
+  | 'foodpanda_delivery'
+  | 'tera_rider';
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 

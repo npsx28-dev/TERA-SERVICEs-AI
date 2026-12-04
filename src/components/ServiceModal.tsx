@@ -29,7 +29,12 @@ interface ServiceModalProps {
   handleInteraVoice: () => void;
   isListening: boolean;
   aiResponse: string;
-  handleCheckout: (id: string, method: 'card' | 'paypal' | 'crypto' | 'promptpay' | 'wise', cryptoCurrency?: 'BTC' | 'ETH' | 'USDT') => void;
+  handleCheckout: (
+    id: string,
+    method: 'card' | 'paypal' | 'crypto' | 'promptpay' | 'wise',
+    cryptoCurrency?: 'BTC' | 'ETH' | 'USDT',
+    extraMeta?: Record<string, any>
+  ) => void;
   handleSetAlert: (serviceId: string, targetPrice: number, crypto: string) => void;
 }
 
@@ -60,10 +65,24 @@ const ServiceModal: React.FC<ServiceModalProps> = ({
   const [weatherLoading, setWeatherLoading] = React.useState(false);
   const [weatherAcknowledged, setWeatherAcknowledged] = React.useState(false);
 
+  // Food Delivery & Driver Dispatch metadata (used when selectedService.id === 'food-01')
+  const [deliveryChannel, setDeliveryChannel] = React.useState<
+    'tera_rider' | 'grab_delivery' | 'lineman_delivery' | 'foodpanda_delivery'
+  >('tera_rider');
+  const [restaurantName, setRestaurantName] = React.useState('');
+  const [orderItems, setOrderItems] = React.useState('');
+  const [dropoffLocation, setDropoffLocation] = React.useState('');
+  const [vehicleType, setVehicleType] = React.useState<'motorbike' | 'car'>('motorbike');
+
   React.useEffect(() => {
     if (!selectedService) return;
     setSelectedPackage('basic');
     setWeatherAcknowledged(false);
+    setRestaurantName('');
+    setOrderItems('');
+    setDropoffLocation('');
+    setDeliveryChannel('tera_rider');
+    setVehicleType('motorbike');
   }, [selectedService]);
 
   React.useEffect(() => {
@@ -114,7 +133,10 @@ const ServiceModal: React.FC<ServiceModalProps> = ({
         },
       })
       .then((res) => {
-        if (active) setWeatherAdvisory(res.data);
+        if (active) {
+          const d = res.data;
+          setWeatherAdvisory(d && typeof d === 'object' && typeof d.temperatureC === 'number' ? d : null);
+        }
       })
       .catch(() => {
         if (active) setWeatherAdvisory(null);
@@ -253,6 +275,66 @@ const ServiceModal: React.FC<ServiceModalProps> = ({
               </button>
             </div>
           </div>
+
+          {selectedService.id === 'food-01' && (
+            <div className="space-y-3 p-4 rounded-2xl border border-border bg-bg/70">
+              <h4 className="text-[10px] font-black uppercase tracking-widest text-accent">
+                {isThai ? 'รายละเอียดการสั่งอาหารและเครือข่ายจัดส่ง' : 'Food Order & Delivery Network Dispatch'}
+              </h4>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'tera_rider' as const, label: 'TERA Rider Direct' },
+                  { id: 'grab_delivery' as const, label: 'GrabFood / GrabExpress' },
+                  { id: 'lineman_delivery' as const, label: 'LINE MAN Delivery' },
+                  { id: 'foodpanda_delivery' as const, label: 'foodpanda Dispatch' },
+                ].map((net) => (
+                  <button
+                    key={net.id}
+                    type="button"
+                    onClick={() => setDeliveryChannel(net.id)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border text-left transition-all ${
+                      deliveryChannel === net.id
+                        ? 'bg-accent text-white border-accent'
+                        : 'bg-surface text-ink border-border hover:border-accent/40'
+                    }`}
+                  >
+                    {net.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                placeholder={isThai ? 'ชื่อร้านอาหาร (เช่น ครัวภูเก็ต / ร้านใกล้ที่พัก)' : 'Restaurant or Merchant Name'}
+                value={restaurantName}
+                onChange={(e) => setRestaurantName(e.target.value)}
+                className="w-full p-3 rounded-xl border border-border bg-surface text-xs text-ink"
+              />
+              <textarea
+                placeholder={isThai ? 'รายการอาหารที่สั่ง (เช่น ข้าวผัดกุ้ง 2, ต้มยำ 1, น้ำมะพร้าว)' : 'Menu items & special notes'}
+                value={orderItems}
+                onChange={(e) => setOrderItems(e.target.value)}
+                rows={2}
+                className="w-full p-3 rounded-xl border border-border bg-surface text-xs text-ink"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder={isThai ? 'จุดส่ง (ชื่อวิลล่า / ห้องพัก)' : 'Drop-off Villa / Address'}
+                  value={dropoffLocation}
+                  onChange={(e) => setDropoffLocation(e.target.value)}
+                  className="w-full p-3 rounded-xl border border-border bg-surface text-xs text-ink"
+                />
+                <select
+                  value={vehicleType}
+                  onChange={(e) => setVehicleType(e.target.value as 'motorbike' | 'car')}
+                  className="w-full p-3 rounded-xl border border-border bg-surface text-xs font-bold text-ink"
+                >
+                  <option value="motorbike">{isThai ? 'มอเตอร์ไซค์ไรเดอร์ (ส่งด่วน)' : 'Motorbike Rider (Express)'}</option>
+                  <option value="car">{isThai ? 'รถยนต์ส่งอาหาร (ออเดอร์ใหญ่)' : 'Car Driver (Large Order)'}</option>
+                </select>
+              </div>
+            </div>
+          )}
 
           {/* Pre-Reservation Weather & Service Trip Advisory */}
           <div className="space-y-3">
@@ -539,7 +621,23 @@ const ServiceModal: React.FC<ServiceModalProps> = ({
             <button
               onClick={() => {
                 if (!canSubmitBooking) return;
-                handleCheckout(selectedService.id, paymentMethod, paymentMethod === 'crypto' ? selectedCrypto : undefined);
+                const extraMeta =
+                  selectedService.id === 'food-01'
+                    ? {
+                        category: 'food_delivery',
+                        deliveryChannel,
+                        restaurantName: restaurantName.trim() || 'TERA Partner Kitchen',
+                        orderItems: orderItems.trim() || 'ชุดอาหารแนะนำส่งถึงที่พัก',
+                        dropoffLocation: dropoffLocation.trim() || `${weatherCity} Villa / Residence`,
+                        vehicleType,
+                      }
+                    : undefined;
+                handleCheckout(
+                  selectedService.id,
+                  paymentMethod,
+                  paymentMethod === 'crypto' ? selectedCrypto : undefined,
+                  extraMeta
+                );
                 setSelectedService(null);
               }}
               disabled={!canSubmitBooking}
